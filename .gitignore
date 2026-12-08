@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Experiment outputs (only smoke fixtures and example replays are committed)
+runs/
+checkpoints/
+
+# Viewer
+viewer/node_modules/
+viewer/dist/
+
+# Simulation builds
+sim/build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
