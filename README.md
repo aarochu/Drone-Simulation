@@ -83,6 +83,6 @@ infrastructure failures and learned-vs-ballistic forecast accuracy.
 
 `viewer/index.html` is a static page that works offline straight from disk. It loads the bundled
 example replays (`viewer/replays/replays.js`), or any exported replay JSON through its file
-picker. It has an orbitable 3D view of the X500 and its net, plus top and side views, timeline scrubbing, ball truth, delivered and dropped observations, the
+picker. It has a realistic 3D view (three.js r159, vendored under `viewer/vendor/` with its MIT license): an indoor wooden court, a modeled X500 with spinning props and a hanging net, the launcher and the foam ball, with soft shadows, orbit and follow-drone cameras, and body tilt derived from the logged aircraft acceleration. It falls back to a plain canvas drawing without WebGL. Top and side views,  timeline scrubbing, ball truth, delivered and dropped observations, the
 forecast trajectory at each decision, the net footprint and a catch/miss annotation. Deep links
-like `index.html#i=1&t=1.2` open replay 1 paused at 1.2 s.
+like `index.html#i=1&t=1.2&cam=follow` open replay 1 paused at 1.2 s with the camera on the drone.
