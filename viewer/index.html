@@ -21,6 +21,8 @@
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
   header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px;
            border-bottom: 1px solid var(--line); background: var(--panel); }
+  header .sub { color: var(--muted); font-size: 12px; flex-basis: 100%; order: 3; }
+  header .sub a { color: inherit; }
   header h1 { font-size: 16px; margin: 0 8px 0 0; }
   select, button, input[type=file] { font: inherit; color: inherit; }
   select, button { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
@@ -50,6 +52,9 @@
 <body>
 <header>
   <h1>Ball-catch replay</h1>
+  <span class="sub">Logged PX4 SITL episodes of a simulated X500 catching a pitched ball ·
+    <a href="https://github.com/aarochu/Drone-Simulation/blob/main/docs/results/final-px4-report.md">benchmark results</a> ·
+    <a href="https://github.com/aarochu/Drone-Simulation">code</a></span>
   <select id="pick" aria-label="Replay"></select>
   <label>Open replay JSON <input id="file" type="file" accept=".json,application/json"></label>
 </header>

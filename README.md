@@ -81,6 +81,8 @@ fit. Infrastructure errors are retried once in a fresh simulator; the harness ex
 pitch-grouped bootstrap intervals, crossing error, travel, inference latency, coverage,
 infrastructure failures and learned-vs-ballistic forecast accuracy.
 
+**Live viewer: <https://aaronchu.work/drone>** (GitHub Pages, deployed from `viewer/` by `.github/workflows/pages.yml`).
+
 `viewer/index.html` is a static page that works offline straight from disk. It loads the bundled
 example replays (`viewer/replays/replays.js`), or any exported replay JSON through its file
 picker. It has a realistic 3D view (three.js r159, vendored under `viewer/vendor/` with its MIT license): an indoor wooden court, a modeled X500 with spinning props and a hanging net, the launcher and the foam ball, with soft shadows, orbit and follow-drone cameras, and body tilt derived from the logged aircraft acceleration. It falls back to a plain canvas drawing without WebGL. Top and side views,  timeline scrubbing, ball truth, delivered and dropped observations, the

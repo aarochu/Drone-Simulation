@@ -24,7 +24,9 @@ REQUIRED = {
 def test_viewer_page_references_bundle():
     html = (VIEWER / "index.html").read_text()
     assert 'src="replays/replays.js"' in html
-    assert not re.search(r'(src|href)="https?://', html)  # fully offline
+    # fully offline: no remote scripts or stylesheets (plain links to results are fine)
+    assert not re.search(r'src="https?://', html)
+    assert not re.search(r'<link[^>]+href="https?://', html)
 
 
 def committed_replays():
