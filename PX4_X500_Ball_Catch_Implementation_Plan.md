@@ -1,5 +1,5 @@
 # PX4 X500 Ball Catch
-## Implementation specification v1.2
+## Implementation specification v1.3
 
 Build a reproducible robotics benchmark in which a simulated PX4 X500 carries a virtual horizontal net and catches a foam ball pitched across a 3D indoor court. Compare a ballistic controller, PPO, and PPO with a learned ball-motion forecast. Train in a lightweight environment, evaluate every controller through the same PX4 software-in-the-loop flight stack, and publish a replay and a paired evaluation report.
 
@@ -91,7 +91,7 @@ Gazebo world timestamps are authoritative in SITL. Advance the Python ball to ea
 
 ### Lightweight training aircraft
 
-Fit a horizontal first-order lag with a command delay from step-response logs in both directions. Fit delay on a 0–200 ms grid in 10 ms increments and time constant on a 0.05–1.0 s grid in 0.025 s increments by minimizing velocity RMSE on calibration flights. Break ties toward the smaller delay and time constant. Hold out a diagonal maneuver and report RMS velocity error and 90% rise-time error. Randomize the chosen time constant ±20% and delay ±1 policy tick in training and clamp both to their valid ranges. Keep altitude at the nominal height in the lightweight environment and disclose that approximation. Before calibration, smoke tests can use a 0.25 s time constant and 50 ms delay; official training uses the fitted parameters.
+Fit a horizontal first-order lag with a command delay from step-response logs in both directions. Fit delay on a 0–500 ms grid in 10 ms increments (widened from 0–200 ms in v1.3; see Calibration decisions) and time constant on a 0.05–1.0 s grid in 0.025 s increments by minimizing velocity RMSE on calibration flights. Break ties toward the smaller delay and time constant. Hold out a diagonal maneuver and report RMS velocity error and 90% rise-time error. Randomize the chosen time constant ±20% and delay ±1 policy tick in training and clamp both to their valid ranges (0.05–1.0 s and 0–500 ms). Commands in calibration flights pass through the common limits, exactly as in episodes, and the fit re-simulates the plant on the recorded command issue ticks. Keep altitude at the nominal height in the lightweight environment and disclose that approximation. Before calibration, smoke tests can use a 0.25 s time constant and 50 ms delay; official training uses the fitted parameters.
 
 ### Ballistic controller
 
@@ -145,6 +145,12 @@ Ticket 2 was completed on Ubuntu 26.04 rather than 24.04. Findings that changed 
 - PX4's Python build requirements go into a uv venv at `~/px4/venv` rather than system pip with `--break-system-packages`.
 - MAVSDK 4 replaced the gRPC-based Python API with a native binding (`mavsdk.asyncio`). The project uses it; `mavsdk<4` remains a fallback if needed.
 - The first headless smoke flight passed: maximum altitude error 0.037 m, 3.1 m east and north legs with under 0.05 m cross-track, and residual speed under 0.04 m/s. Reference logs are in `fixtures/sitl_smoke/`.
+
+## Calibration decisions (v1.3)
+
+- On the original 0–200 ms delay grid the PX4 SITL fit landed on the 200 ms edge (τ 0.475 s, fit RMSE 0.053 m/s, holdout 90% rise-time error +0.19 s). PX4's tilt-then-accelerate response looks like dead time to a first-order lag. Widening the grid to 0–500 ms gives an interior optimum at **delay 0.33 s, τ 0.325 s**: fit RMSE 0.018 m/s, holdout RMS velocity error 0.023 m/s, holdout rise-time error −0.01 s. A repeat calibration flight reproduced the same grid point.
+- Maneuvers start from hover below 0.05 m/s for 1 s (stricter than the 0.15 m/s episode start rule) so step responses begin at rest.
+- With the fitted plant, the ballistic controller's lightweight smoke results match SITL closely (diagonal miss 0.873 m vs 0.893 m in SITL; between-tick catch 0.134 m in both).
 
 ## Reference documentation
 

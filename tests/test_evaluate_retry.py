@@ -1,7 +1,7 @@
 import json
 
 from ballcatch.backends.base import InfrastructureError
-from ballcatch.backends.lightweight import LightweightBackend
+from ballcatch.backends.lightweight import LightweightBackend, PlantParams
 from ballcatch.contracts import Outcome
 from ballcatch.eval import evaluate as ev
 
@@ -13,7 +13,7 @@ class FlakyBackend(LightweightBackend):
     closed = 0
 
     def __init__(self, fail: bool):
-        super().__init__()
+        super().__init__(PlantParams())
         FlakyBackend.instances += 1
         self.fail = fail
 

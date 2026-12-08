@@ -86,6 +86,8 @@ class PX4Backend:
         self._loop_thread: threading.Thread | None = None
         self._pv = None  # latest MAVSDK PositionVelocityNed
         self._pv_world_t = 0.0
+        # Sim time between issuing a setpoint and MAVSDK handing it to the link (last command).
+        self.last_command_latency: float | None = None
         self._flight_mode = None
         self._armed = False
         self._origin_offset = np.zeros(3)  # world ENU = PX4 local ENU + offset
@@ -393,9 +395,14 @@ class PX4Backend:
         n, e, d = enu_to_ned([horizontal_en[0], horizontal_en[1], vertical_up])
         await self._offboard.set_velocity_ned(VelocityNedYaw(float(n), float(e), float(d), 0.0))
 
-    async def _fly_to_spawn_async(self, timeout: float) -> None:
-        """P-control to the spawn point until stable for STABLE_FOR_S of sim time."""
-        target = np.array([self.court.spawn_east, self.court.spawn_north])
+    async def _fly_to_spawn_async(
+        self, timeout: float, target_en=None, speed_tol: float = STABLE_SPEED_M_S
+    ) -> None:
+        """P-control to ``target_en`` (default: spawn) until stable for STABLE_FOR_S sim time."""
+        target = np.array(
+            [self.court.spawn_east, self.court.spawn_north] if target_en is None else target_en,
+            dtype=float,
+        )
         deadline = time.monotonic() + timeout
         stable_since = None
         while True:
@@ -411,7 +418,7 @@ class PX4Backend:
             ok = (
                 np.linalg.norm(err) <= STABLE_POS_M
                 and abs(p[2] - self.court.hold_altitude) <= STABLE_POS_M
-                and np.linalg.norm(v) <= STABLE_SPEED_M_S
+                and np.linalg.norm(v) <= speed_tol
             )
             now = self._world_time()
             stable_since = (stable_since or now) if ok else None
@@ -451,6 +458,72 @@ class PX4Backend:
                 raise InfrastructureError("cardinal_check_failed", json.dumps(report))
             await self._fly_to_spawn_async(timeout=20.0)
         return report
+
+    # ------------------------------------------------------------------ calibration
+
+    def fly_maneuver(self, name: str, start_en, segments, holdout: bool = False):
+        """Hover stably at ``start_en``, then issue ``segments`` [((east, north), seconds), ...]
+        through the common limits at the 20 Hz decision rate. Returns a calibration Maneuver
+        with the commands at their actual issue ticks and true velocity on the 100 Hz grid."""
+        self._ensure_started()
+        total = sum(d for _, d in segments)
+        return self._run(
+            self._fly_maneuver_async(name, start_en, segments, holdout),
+            timeout=total + EPISODE_WATCH_S + 30,
+        )
+
+    async def _fly_maneuver_async(self, name, start_en, segments, holdout):
+        from ballcatch.backends.calibration import Maneuver
+        from ballcatch.court.geometry import DECISION_PERIOD_TICKS, TICKS_PER_SECOND
+        from ballcatch.court.limits import limit_command
+
+        # Step responses need a near-still start; episodes use the looser plan threshold.
+        await self._fly_to_spawn_async(timeout=30.0, target_en=start_en, speed_tol=0.05)
+        t_start = self._world_time()
+        dt = DECISION_PERIOD_TICKS / TICKS_PER_SECOND
+        applied = np.zeros(2)
+        cmd_ticks, cmds = [], []
+        k = 0
+        for desired, duration in segments:
+            n = round(duration / dt)
+            for _ in range(n):
+                while self._world_time() < t_start + k * dt:
+                    await asyncio.sleep(0.002)
+                if not self._in_offboard() or not self._armed:
+                    raise InfrastructureError("offboard_lost", str(self._flight_mode))
+                p, _ = self._est_world()
+                applied = limit_command(desired, applied, p[:2], court=self.court)
+                issued = self._world_time()
+                await self._send(applied, altitude_hold_velocity(p[2], self.court))
+                cmd_ticks.append(round((issued - t_start) * TICKS_PER_SECOND))
+                cmds.append([float(applied[0]), float(applied[1])])
+                k += 1
+        t_end = t_start + k * dt
+        while self._world_time() < t_end + 0.05:
+            await asyncio.sleep(0.01)
+        await self._send(np.zeros(2), 0.0)
+
+        with self._cv:
+            times = np.array(self._truth_t)
+            pos = np.array(self._truth_p)
+        grid = t_start + np.arange(0, round((t_end - t_start) * TICKS_PER_SECOND) + 1) / 100.0
+        half = 0.02  # central difference over +/- 20 ms of truth
+        if times[0] > grid[0] - half or times[-1] < grid[-1] + half:
+            raise InfrastructureError("truth_unavailable", "maneuver not fully in truth buffer")
+        if np.max(np.diff(times[(times >= grid[0] - 0.1) & (times <= grid[-1] + 0.1)])) > 0.05:
+            raise InfrastructureError("truth_gap", f"maneuver {name}")
+        vel = np.stack(
+            [
+                (
+                    np.interp(grid + half, times, pos[:, i])
+                    - np.interp(grid - half, times, pos[:, i])
+                )
+                / (2 * half)
+                for i in range(2)
+            ],
+            axis=1,
+        )
+        return Maneuver(name, holdout, cmd_ticks, cmds, vel.round(5).tolist())
 
     # ------------------------------------------------------------------ AircraftBackend
 
@@ -505,7 +578,13 @@ class PX4Backend:
             if exc is not None:
                 raise InfrastructureError("command_failed", repr(exc))
         h = np.asarray(horizontal_en, float).copy()
-        self._pending_cmd = asyncio.run_coroutine_threadsafe(self._send(h, vertical_up), self._loop)
+        issued = self._world_time()
+
+        async def send_and_stamp() -> None:
+            await self._send(h, vertical_up)
+            self.last_command_latency = self._world_time() - issued
+
+        self._pending_cmd = asyncio.run_coroutine_threadsafe(send_and_stamp(), self._loop)
 
     def end_episode(self) -> None:
         if self.started:

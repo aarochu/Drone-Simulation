@@ -1,0 +1,39 @@
+{
+  "plant": {
+    "time_constant": 0.325,
+    "delay_s": 0.33
+  },
+  "fit_rmse_m_s": 0.01848703526028023,
+  "grid": {
+    "delay_s": [
+      0.0,
+      0.5,
+      0.01
+    ],
+    "time_constant_s": [
+      0.05,
+      1.0,
+      0.025
+    ]
+  },
+  "fitting_maneuvers": [
+    "east_2.0",
+    "west_2.0",
+    "north_2.0",
+    "south_2.0",
+    "east_1.0",
+    "north_1.0"
+  ],
+  "holdout": [
+    {
+      "maneuver": "diagonal_holdout",
+      "rms_velocity_error_m_s": 0.023295588631936412,
+      "rise_time_90_actual_s": 1.73,
+      "rise_time_90_model_s": 1.72,
+      "rise_time_90_error_s": -0.01
+    }
+  ],
+  "data_sha256": "69c8366d3cec3007cd30d856f8034d27d67e0e4cba0192132731bec4108d47f9",
+  "fit_sha256": "5f6364d86e252bcadcfab6865b8117d0c013821178d3ed5592851dcfb5c856c8",
+  "data_path": "configs/plant/calibration_data.json.gz"
+}

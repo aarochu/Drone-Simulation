@@ -71,6 +71,30 @@ def world_smoke(out_dir: Path, seed: int) -> int:
     return 0
 
 
+def calibrate(out_dir: Path, from_data: Path | None) -> int:
+    from datetime import UTC, datetime
+
+    from ballcatch.backends.calibration import (
+        fit_plant,
+        fly_calibration,
+        load_maneuvers,
+        save_maneuvers,
+    )
+
+    data_path = out_dir / "calibration_data.json.gz"
+    if from_data is not None:
+        maneuvers = load_maneuvers(from_data)
+    else:
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        maneuvers = fly_calibration(Path("runs") / f"calibrate-{stamp}")
+        save_maneuvers(maneuvers, data_path)
+    fit = fit_plant(maneuvers)
+    fit["data_path"] = str(data_path)
+    _write_json(out_dir / "plant_fit.json", fit)
+    print(json.dumps(fit, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ballcatch")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -86,7 +110,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=Path("runs"))
     p.add_argument("--limit", type=int, default=None, help="only the first N scenarios")
 
+    p = sub.add_parser("calibrate", help="Fit the lightweight plant to PX4 SITL maneuvers")
+    p.add_argument("--from-data", type=Path, default=None, help="refit saved maneuvers")
+    p.add_argument("--out", type=Path, default=Path("configs/plant"))
+
     args = parser.parse_args(argv)
+    if args.command == "calibrate":
+        return calibrate(args.out, args.from_data)
     if args.command == "world-smoke":
         return world_smoke(args.out, args.seed)
     if args.command == "evaluate":

@@ -113,6 +113,8 @@ def _run(scenario, backend, controller, court, checkpoint_id, attempt) -> Episod
                 "ball_velocity": _v(ball.velocity),
                 "aircraft_position": _v(aircraft_truth),
                 "aircraft_estimate": _v(est.position),
+                "estimate_age": tick_to_time(tick) - est.timestamp,
+                "command_latency": getattr(backend, "last_command_latency", None),
                 "last_observation_seq": None if latest is None else latest.seq,
                 "decision": decided,
                 "desired_command": _v(desired),

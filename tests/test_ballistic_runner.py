@@ -100,7 +100,7 @@ class Spy:
 def test_runner_only_passes_delivered_observations():
     scenario = build_smoke_suite()[0]
     spy = Spy()
-    run_episode(scenario, LightweightBackend(), spy)
+    run_episode(scenario, LightweightBackend(PlantParams()), spy)
     assert spy.inputs
     for inp in spy.inputs:
         assert all(o.delivery_time <= inp.time + 1e-9 for o in inp.observations)
@@ -121,7 +121,10 @@ def test_lightweight_lag_and_delay():
 def smoke_records():
     suite = {s.scenario_id: s for s in build_smoke_suite()}
     return {
-        name: {sid: run_episode(s, LightweightBackend(), ctrl()) for sid, s in suite.items()}
+        name: {
+            sid: run_episode(s, LightweightBackend(PlantParams()), ctrl())
+            for sid, s in suite.items()
+        }
         for name, ctrl in (("ballistic", BallisticController), ("stationary", StationaryController))
     }
 
