@@ -1,5 +1,5 @@
 # PX4 X500 Ball Catch
-## Implementation specification v1.3
+## Implementation specification v1.4
 
 Build a reproducible robotics benchmark in which a simulated PX4 X500 carries a virtual horizontal net and catches a foam ball pitched across a 3D indoor court. Compare a ballistic controller, PPO, and PPO with a learned ball-motion forecast. Train in a lightweight environment, evaluate every controller through the same PX4 software-in-the-loop flight stack, and publish a replay and a paired evaluation report.
 
@@ -151,6 +151,18 @@ Ticket 2 was completed on Ubuntu 26.04 rather than 24.04. Findings that changed 
 - On the original 0–200 ms delay grid the PX4 SITL fit landed on the 200 ms edge (τ 0.475 s, fit RMSE 0.053 m/s, holdout 90% rise-time error +0.19 s). PX4's tilt-then-accelerate response looks like dead time to a first-order lag. Widening the grid to 0–500 ms gives an interior optimum at **delay 0.33 s, τ 0.325 s**: fit RMSE 0.018 m/s, holdout RMS velocity error 0.023 m/s, holdout rise-time error −0.01 s. A repeat calibration flight reproduced the same grid point.
 - Maneuvers start from hover below 0.05 m/s for 1 s (stricter than the 0.15 m/s episode start rule) so step responses begin at rest.
 - With the fitted plant, the ballistic controller's lightweight smoke results match SITL closely (diagonal miss 0.873 m vs 0.893 m in SITL; between-tick catch 0.134 m in both).
+
+## Training decisions (v1.4)
+
+Details the spec leaves open, fixed during Tickets 4 and 5:
+
+- PPO observation (80 floats): 12 history slots × (position relative to the aircraft estimate, age, mask); aircraft estimate relative to spawn and hold altitude plus velocity; previous applied command; 3 forecast horizons × (position relative to the aircraft estimate, mask). Inputs are normalized with running training statistics (clip ±10) shipped with each checkpoint; rewards are not normalized. One environment step is one 20 Hz decision; stale tracking commands zero exactly as in evaluation.
+- Training scenarios per (model seed, environment index, episode) come from `SeedSequence(3001, spawn_key=(seed, env, episode))`. Both PPO variants of the same seed see identical scenario and plant-randomization streams. A rolling recovery checkpoint every 25 rollouts also stores each environment's episode counter.
+- Forecast model: inputs are the history relative to the most recent observed position, a ballistic-validity flag, and the ballistic forecast relative to that origin (70 floats, standardized with training statistics). Windows are taken at every decision tick from ball-only rollouts that end when a stationary net at spawn would score the episode; the windows do not depend on the aircraft. Training uses Adam at lr 1e-3, batch 256 and masked MSE for at most 40 epochs, keeping the epoch with the lowest validation loss and stopping after 5 epochs without improvement. Inference is a NumPy forward pass.
+- First results on the lightweight dev suite (100 cases, deterministic policies):
+  - **Catch rates:** ballistic 22%; plain PPO 13/12/6% and forecast PPO 13/11/9% for seeds 3/7/19. A controller that knows the true crossing point reaches 31%, so about two-thirds of pitches are out of reach for the fitted plant.
+  - **Forecast accuracy (selected epoch 24):** displacement RMSE at 0.25/0.50/0.75 s is 0.07/0.13/0.22 m, against 0.17/0.32/0.53 m for the ballistic fit on the same windows and horizons.
+  - Benchmark claims use the PX4 final suite (Ticket 6).
 
 ## Reference documentation
 

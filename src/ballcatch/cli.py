@@ -170,7 +170,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=Path("checkpoints"))
     p.add_argument("--sequential", action="store_true", help="train seeds one at a time")
 
+    p = sub.add_parser("train-forecast", help="Train the residual ball-motion forecast")
+    p.add_argument("--out", type=Path, default=Path("checkpoints/forecast"))
+
     args = parser.parse_args(argv)
+    if args.command == "train-forecast":
+        from ballcatch.training.forecast import train_forecast
+
+        manifest = train_forecast(args.out)
+        print(json.dumps({k: manifest[k] for k in ("checkpoint_id", "metrics")}, indent=2))
+        return 0
     if args.command == "train-ppo":
         return train_ppo(args.variant, args.seeds, args.rollouts, args.out, args.sequential)
     if args.command == "calibrate":
