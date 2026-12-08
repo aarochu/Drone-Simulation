@@ -1,5 +1,5 @@
 # PX4 X500 Ball Catch
-## Implementation specification v1.1
+## Implementation specification v1.2
 
 Build a reproducible robotics benchmark in which a simulated PX4 X500 carries a virtual horizontal net and catches a foam ball pitched across a 3D indoor court. Compare a ballistic controller, PPO, and PPO with a learned ball-motion forecast. Train in a lightweight environment, evaluate every controller through the same PX4 software-in-the-loop flight stack, and publish a replay and a paired evaluation report.
 
@@ -19,8 +19,8 @@ flowchart TD
 
 | Layer | Choice and responsibility |
 |---|---|
-| Runtime | Linux x86-64, Ubuntu 24.04, Python 3.12, current PX4 Gazebo integration verified in the bootstrap milestone. Use the upstream X500 model and custom SDF court; keep PX4 upstream unmodified. |
-| Flight interface | MAVSDK-Python on loopback for SITL telemetry, arm/takeoff, and offboard velocity setpoints. Gazebo Transport supplies world truth and world control. A small C++ adapter forwards Gazebo messages to Python over a local Unix socket using newline-delimited JSON. |
+| Runtime | Linux x86-64, Ubuntu 26.04, Python 3.12 (uv-managed; the system Python is not used), PX4 v1.18.0 with Gazebo Jetty (gz-sim 10, gz-transport 15), verified in the bootstrap milestone. Use the upstream X500 model and custom SDF court; keep PX4 upstream unmodified. Exact versions are locked in `sim/sim_manifest.json`. |
+| Flight interface | MAVSDK 4 Python binding (native, in-process; no gRPC `mavsdk_server`) on loopback for SITL telemetry, arm/takeoff, and offboard velocity setpoints. Gazebo Transport supplies world truth and world control. A small C++ adapter forwards Gazebo messages to Python over a local Unix socket using newline-delimited JSON. |
 | Simulation | One Python ball integrator shared by lightweight and SITL backends. Gazebo displays a kinematic ball visual driven by the integrator. Scoring uses the integrator's ball truth and Gazebo aircraft pose. |
 | ML | Gymnasium, Stable-Baselines3 PPO, PyTorch forecast model. CPU training is the default. |
 | Data | Pydantic-validated JSON manifests, Parquet telemetry tables, plain JSON replay export, static Vite/TypeScript/Three.js replay viewer. |
@@ -33,11 +33,11 @@ Required project spend is **$0 on existing hardware with internet access**. Use 
 | Phase | Default setup |
 |---|---|
 | Core | Install only the Python core and test dependencies. If less than 20 GB is free, start with the court, scorer and lightweight baseline. |
-| PX4 | Target 25–30 GB free before installing the flight stack. This is a planning estimate. Use Ubuntu 24.04 natively or inside WSL2, with the checkout in the Linux filesystem. Keep one upstream checkout and one headless SITL build. Install directly on Ubuntu and skip container images. |
+| PX4 | Target 25–30 GB free before installing the flight stack. This is a planning estimate. Use Ubuntu natively, with the checkout in the Linux filesystem (`~/px4` by default). Keep one shallow upstream checkout and one headless SITL build. Install directly on Ubuntu and skip container images. The measured footprint is about 1.2 GB of system packages plus 2.4 GB checkout and build and 0.3 GB Python build venv. |
 | ML and viewer | Install CPU-only ML dependencies after the baseline passes. Install viewer dependencies when a replay is ready. Clear regenerable package download caches after setup verification and retain lockfiles. |
 | Benchmark | Keep 5 GB free before starting. Stop scheduling new episodes below 3 GB free on the output filesystem, finish and flush the active attempt, and exit with a resumable status. |
 
-The bootstrap records installed disk footprint. Check free space again after each install. On WSL2 also check the free space of the Windows volume hosting the Linux filesystem. If the SITL stack cannot fit, continue lightweight milestones and use an existing spare drive or an existing Linux machine for SITL when available. The full benchmark still requires SITL.
+The bootstrap records installed disk footprint. Check free space again after each install. If the SITL stack cannot fit, continue lightweight milestones and use an existing spare drive or an existing Linux machine for SITL when available. The full benchmark still requires SITL.
 
 ### Repository layout and ownership
 
@@ -73,9 +73,9 @@ Gazebo world timestamps are authoritative in SITL. Advance the Python ball to ea
 
 - Court spans east 0–12 m and north −4–4 m. Spawn the X500 at (8, 0) and hold its center at 1.6 m. The virtual net is centered 0.2 m above the vehicle center and has radius 0.45 m. The net plane stays horizontal.
 - Launch the ball from (0.5, 0, 1.1) m. The scenario generator samples east launch velocity 5–7 m/s, north velocity −1.0 to +1.0 m/s and up velocity 6.5–8.0 m/s. Include a fixed straight pitch and a fixed diagonal pitch in smoke fixtures.
-- Use gravity (0, 0, −9.81) m/s² and quadratic drag acceleration `-k * |velocity| * velocity`. Integrate with semi-implicit Euler at 100 Hz. Training samples k uniformly from 0–0.055 inverse meters. Clean evaluation fixes k=0.015. Shifted drag uses 0.07–0.10.
+- Use gravity (0, 0, −9.81) m/s² and quadratic drag acceleration `-k * |velocity| * velocity`. Integrate with semi-implicit Euler at 100 Hz. Training samples k uniformly from 0–0.055 inverse meters, with the observation profile drawn uniformly from clean, delay and dropout; shifted-drag conditions are held out of training. Clean evaluation fixes k=0.015. Shifted drag uses 0.07–0.10.
 - In the official suite use five independently labeled profiles: clean (2 cm Gaussian position noise per axis, zero delay/drop), delay (140 ms additional fixed delay), dropout (25% independent loss), shifted drag, and combined (delay, dropout and shifted drag). Each profile retains the clean measurement noise. Derive scenario random streams from a manifest seed using NumPy SeedSequence, and serialize generated pitches and sensor profiles before evaluation.
-- Clip horizontal command magnitude to 3 m/s, limit changes to 2 m/s², and suppress outward commands within a 0.5 m buffer of the court boundary. Apply these limits in both backends. Treat actual boundary exit as an episode failure.
+- Clip horizontal command magnitude to 3 m/s, limit changes to 2 m/s², and suppress outward commands within a 0.5 m buffer of the court boundary. Apply them in this order: magnitude clip, rate limit against the previous applied command, then boundary suppression last so it is never undone. Apply these limits in both backends. Treat actual boundary exit as an episode failure.
 - Score the first descending crossing where ball z minus net z changes from positive to nonpositive and the ball's interpolated vertical velocity is negative. Interpolate both centers to the root of that signed height difference. Score a catch when horizontal center distance is at most 0.45 m; otherwise score a miss. If the ball leaves the court or reaches the floor before any crossing, score a miss. Simulation timeout is 4 seconds from launch and is a miss. Preserve outcome reasons for all these paths.
 - Generate a fixed smoke suite that includes at least one physically reachable catch, one miss, one ascending crossing, and one between-tick catch. Publish the full declared scenario distribution, including difficult pitches.
 
@@ -136,10 +136,21 @@ The command names below are interfaces to implement in this repository.
 
 Tickets 1 and 2 can proceed in parallel. Start the replay viewer when ticket 1 produces the first fixture. Keep shared contracts under core ownership and update producers, consumers, fixture and schema version together when a breaking change is necessary. Each implementation PR includes its acceptance command, actual output and an example trace when applicable. Run lint, contract tests, deterministic smoke fixtures and the viewer build locally for each PR. Run the headless SITL smoke locally on changes to flight, simulation or contracts. Keep the final suite frozen until both variants have passed the development benchmark.
 
+## Bootstrap decisions (v1.2)
+
+Ticket 2 was completed on Ubuntu 26.04 rather than 24.04. Findings that changed the setup:
+
+- PX4's `Tools/setup/ubuntu.sh` supports 22.04/24.04 and installs Gazebo Harmonic, which has no 26.04 packages. OSRF publishes Gazebo Jetty for 26.04, and PX4 v1.18.0 builds its `gz_bridge` against gz-transport 15. `sim/bootstrap/install_system_deps.sh` mirrors PX4's package list with `gz-jetty`.
+- PX4's Gazebo optical-flow plugin requires OpenCV at configure time, so `libopencv-dev` is required. GStreamer is optional and not installed.
+- PX4's Python build requirements go into a uv venv at `~/px4/venv` rather than system pip with `--break-system-packages`.
+- MAVSDK 4 replaced the gRPC-based Python API with a native binding (`mavsdk.asyncio`). The project uses it; `mavsdk<4` remains a fallback if needed.
+- The first headless smoke flight passed: maximum altitude error 0.037 m, 3.1 m east and north legs with under 0.05 m cross-track, and residual speed under 0.04 m/s. Reference logs are in `fixtures/sitl_smoke/`.
+
 ## Reference documentation
 
 - [PX4 Gazebo vehicles and X500 launch target](https://docs.px4.io/main/en/sim_gazebo_gz/vehicles)
 - [PX4 offboard control and continuous setpoint requirements](https://docs.px4.io/main/en/flight_modes/offboard.html)
 - [MAVSDK offboard control API](https://mavsdk.mavlink.io/main/en/cpp/guide/offboard.html)
+- [MAVSDK Python v4 migration](https://mavsdk.mavlink.io/main/en/python/migration.html)
 
 This document specifies a new project. Runtime dependencies, commands defined by the project and performance targets are verified during implementation.
