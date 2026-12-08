@@ -32,7 +32,7 @@
   figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
   figcaption { color: var(--muted); font-size: 12px; margin: 0 0 4px 4px; }
   canvas { width: 100%; display: block; }
-  .timeline { display: flex; gap: 10px; align-items: center; background: var(--panel);
+  .timeline { position: sticky; top: 8px; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.08); display: flex; gap: 10px; align-items: center; background: var(--panel);
               border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
   .timeline input[type=range] { flex: 1; }
   .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }
@@ -60,11 +60,6 @@
 </header>
 <main id="app">
   <div class="views">
-    <figure><figcaption>3D view: drag to orbit, scroll to zoom, double-click to reset ·
-      <button id="follow" type="button" style="min-width:0;padding:1px 8px;font-size:12px">Follow drone</button></figcaption>
-      <canvas id="gl3d" style="cursor:grab"></canvas><canvas id="view3d" style="cursor:grab;display:none"></canvas></figure>
-    <figure><figcaption>Top view (east → right, north ↑), court 12 × 8 m</figcaption><canvas id="top"></canvas></figure>
-    <figure><figcaption>Side view (east → right, up ↑)</figcaption><canvas id="side"></canvas></figure>
     <div class="timeline">
       <button id="play">Play</button>
       <select id="speed" aria-label="Playback speed">
@@ -73,6 +68,11 @@
       <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
       <span class="mono" id="clock">0.00 s</span>
     </div>
+    <figure><figcaption>3D view: drag to orbit, scroll to zoom, double-click to reset ·
+      <button id="follow" type="button" style="min-width:0;padding:1px 8px;font-size:12px">Follow drone</button></figcaption>
+      <canvas id="gl3d" style="cursor:grab"></canvas><canvas id="view3d" style="cursor:grab;display:none"></canvas></figure>
+    <figure><figcaption>Top view (east → right, north ↑), court 12 × 8 m</figcaption><canvas id="top"></canvas></figure>
+    <figure><figcaption>Side view (east → right, up ↑)</figcaption><canvas id="side"></canvas></figure>
   </div>
   <aside id="info"></aside>
 </main>
