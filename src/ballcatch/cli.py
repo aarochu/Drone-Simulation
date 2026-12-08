@@ -95,6 +95,54 @@ def calibrate(out_dir: Path, from_data: Path | None) -> int:
     return 0
 
 
+def train_ppo(variant, seeds, rollouts, out, sequential) -> int:
+    import subprocess
+    import sys
+
+    if len(seeds) == 1 or sequential:
+        from ballcatch.training.ppo import PPOConfig, train
+
+        config = PPOConfig() if rollouts is None else PPOConfig(rollouts=rollouts)
+        for seed in seeds:
+            s = train(variant, seed, config, out)
+            print(
+                f"[train-ppo] {variant} seed {seed}: {s.steps} steps, {s.episodes} episodes, "
+                f"catch rate (last 5000) {s.catch_rate_last_5000:.3f}, {s.wall_s / 60:.1f} min"
+            )
+        return 0
+
+    # One process per seed; each runs its own 8 vectorized environments.
+    procs = []
+    for seed in seeds:
+        log = out / f"ppo-{variant}" / f"seed{seed}.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            sys.executable,
+            "-m",
+            "ballcatch.cli",
+            "train-ppo",
+            "--variant",
+            variant,
+            "--seeds",
+            str(seed),
+            "--out",
+            str(out),
+        ]
+        if rollouts is not None:
+            cmd += ["--rollouts", str(rollouts)]
+        procs.append(
+            (seed, log, subprocess.Popen(cmd, stdout=log.open("w"), stderr=subprocess.STDOUT))
+        )
+        print(f"[train-ppo] seed {seed} started; log {log}")
+    status = 0
+    for seed, log, proc in procs:
+        rc = proc.wait()
+        tail = log.read_text().strip().splitlines()[-1:] if log.exists() else []
+        print(f"[train-ppo] seed {seed} exit {rc}: {tail[0] if tail else ''}")
+        status |= rc
+    return status
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ballcatch")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -106,7 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("evaluate", help="Run a controller over a scenario suite")
     p.add_argument("--suite", choices=["smoke", "dev", "final"], default="smoke")
     p.add_argument("--backend", choices=["lightweight", "px4"], default="lightweight")
-    p.add_argument("--controller", choices=["ballistic", "stationary"], default="ballistic")
+    p.add_argument("--controller", choices=["ballistic", "stationary", "ppo"], default="ballistic")
+    p.add_argument("--checkpoint", type=Path, default=None, help="PPO checkpoint directory")
     p.add_argument("--out", type=Path, default=Path("runs"))
     p.add_argument("--limit", type=int, default=None, help="only the first N scenarios")
 
@@ -114,7 +163,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--from-data", type=Path, default=None, help="refit saved maneuvers")
     p.add_argument("--out", type=Path, default=Path("configs/plant"))
 
+    p = sub.add_parser("train-ppo", help="Train PPO on the lightweight plant")
+    p.add_argument("--variant", choices=["plain", "forecast"], required=True)
+    p.add_argument("--seeds", type=int, nargs="+", default=[3, 7, 19])
+    p.add_argument("--rollouts", type=int, default=None, help="override (smoke runs only)")
+    p.add_argument("--out", type=Path, default=Path("checkpoints"))
+    p.add_argument("--sequential", action="store_true", help="train seeds one at a time")
+
     args = parser.parse_args(argv)
+    if args.command == "train-ppo":
+        return train_ppo(args.variant, args.seeds, args.rollouts, args.out, args.sequential)
     if args.command == "calibrate":
         return calibrate(args.out, args.from_data)
     if args.command == "world-smoke":
@@ -122,6 +180,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "evaluate":
         from ballcatch.eval.evaluate import evaluate
 
-        evaluate(args.suite, args.backend, args.controller, args.out, args.limit)
+        evaluate(
+            args.suite,
+            args.backend,
+            args.controller,
+            args.out,
+            args.limit,
+            checkpoint=args.checkpoint,
+        )
         return 0
     return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

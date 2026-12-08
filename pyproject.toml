@@ -18,9 +18,18 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.8",
 ]
+ml = [
+    "gymnasium>=1.4.0",
+    "stable-baselines3>=2.9.2",
+    "torch>=2.15.0",
+]
 sim = [
     "mavsdk>=4.4.0",
 ]
+
+[tool.uv]
+# All groups by default so the plan's `uv run ballcatch ...` commands work as written.
+default-groups = ["dev", "sim", "ml"]
 
 [build-system]
 requires = ["hatchling"]
@@ -38,3 +47,12 @@ select = ["E", "F", "I", "B", "UP", "NPY"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# CPU-only PyTorch (plan: CPU training by default, no CUDA download)
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]

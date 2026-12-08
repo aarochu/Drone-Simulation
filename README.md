@@ -45,3 +45,19 @@ startup checks (origin alignment, cardinal-direction agreement between Gazebo tr
 estimate, offboard setpoint-stream independence) before the first episode. An infrastructure
 failure is retried once in a fresh instance under the same scenario ID. The reference passing
 SITL run is in [`fixtures/sitl_ballistic_smoke/`](fixtures/sitl_ballistic_smoke/).
+
+## Calibration and PPO training
+
+```bash
+uv run ballcatch calibrate                      # fly SITL maneuvers, fit configs/plant/plant_fit.json
+uv run ballcatch calibrate --from-data configs/plant/calibration_data.json.gz   # refit offline
+uv run ballcatch train-ppo --variant plain      # seeds 3, 7, 19 in parallel, 1,001,472 steps each
+uv run ballcatch evaluate --suite dev --controller ppo --checkpoint checkpoints/ppo-plain/seed3
+```
+
+The lightweight plant is a horizontal first-order lag with a command delay, fitted to PX4 SITL
+step responses (currently delay 0.33 s, time constant 0.325 s; see plan v1.3). PPO trains on it
+with per-episode plant randomization through the same episode stepper used for evaluation.
+Checkpoints (`checkpoints/`, not committed) contain the policy, its input-normalization state and
+a manifest with file hashes, the plant-fit hash and the training configuration. Training writes a
+rolling recovery checkpoint and resumes from it automatically.

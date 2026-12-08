@@ -58,6 +58,7 @@ def evaluate(
     out_root: Path = Path("runs"),
     limit: int | None = None,
     full_rate_traces: bool | None = None,
+    checkpoint: Path | None = None,
 ) -> tuple[Path, list]:
     suite = SUITES[suite_name]()
     if limit is not None:
@@ -84,7 +85,17 @@ def evaluate(
         json.dumps([s.model_dump(mode="json") for s in suite], indent=2) + "\n"
     )
 
-    controller = CONTROLLERS[controller_name]()
+    if controller_name == "ppo":
+        from ballcatch.controllers.ppo import PPOController
+
+        if checkpoint is None:
+            raise ValueError("--checkpoint is required for the ppo controller")
+        controller = PPOController(checkpoint)
+        config["checkpoint"] = {"path": str(checkpoint), "id": controller.checkpoint_id}
+        (run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+    else:
+        controller = CONTROLLERS[controller_name]()
+    checkpoint_id = getattr(controller, "checkpoint_id", None)
     backend_kwargs = {"log_dir": run_dir / "sitl" / "instance-1"} if backend_name == "px4" else {}
     backend = make_backend(backend_name, **backend_kwargs)
     instances = 1
@@ -94,7 +105,9 @@ def evaluate(
         with (run_dir / "results.jsonl").open("a") as results_file:
             for i, scenario in enumerate(suite):
                 for attempt in (1, 2):
-                    record = run_episode(scenario, backend, controller, attempt=attempt)
+                    record = run_episode(
+                        scenario, backend, controller, checkpoint_id=checkpoint_id, attempt=attempt
+                    )
                     result = record.result
                     if record.trace:
                         name = f"{scenario.scenario_id}.a{attempt}.parquet"

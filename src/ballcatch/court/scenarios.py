@@ -90,35 +90,55 @@ def generate_benchmark_suite(
     return scenarios
 
 
+TRAIN_PROFILES = ("clean", "delay", "dropout")
+
+
+def training_scenario(
+    ss: np.random.SeedSequence,
+    scenario_id: str,
+    split: str,
+    profiles: tuple[str, ...] = TRAIN_PROFILES,
+) -> Scenario:
+    """One training episode from its seed sequence: drag ~ U(0, 0.055); observation profile
+    drawn uniformly from ``profiles`` (shifted-drag conditions are held out for evaluation).
+    Children 0 and 1 of ``ss`` seed the pitch and the sensor schedule; further children are
+    free for callers (e.g. plant randomization)."""
+    pitch_ss, sensor_ss = ss.spawn(2)
+    pitch_seed = _seed_int(pitch_ss)
+    rng = np.random.default_rng(pitch_seed)
+    velocity = sample_launch_velocity(rng)
+    drag_k = float(rng.uniform(*TRAIN_DRAG_RANGE))
+    name = profiles[int(rng.integers(len(profiles)))]
+    return Scenario(
+        scenario_id=scenario_id,
+        split=split,
+        condition=name,
+        pitch_id=scenario_id,
+        pitch_seed=pitch_seed,
+        sensor_seed=_seed_int(sensor_ss),
+        launch_position=COURT.launch_position,
+        launch_velocity=velocity,
+        drag_k=drag_k,
+        observation_profile=PROFILES[name],
+    )
+
+
 def generate_training_scenarios(
     manifest_seed: int,
     n: int,
     split: str,
-    profiles: tuple[str, ...] = ("clean", "delay", "dropout"),
+    profiles: tuple[str, ...] = TRAIN_PROFILES,
 ) -> list[Scenario]:
-    """Independent training episodes: drag ~ U(0, 0.055); observation profile drawn uniformly
-    from ``profiles`` (shifted-drag conditions are held out for evaluation)."""
+    """``n`` independent training episodes rooted at ``manifest_seed``."""
     children = np.random.SeedSequence(manifest_seed).spawn(n)
-    scenarios = []
-    for i, ss in enumerate(children):
-        pitch_ss, sensor_ss = ss.spawn(2)
-        pitch_seed = _seed_int(pitch_ss)
-        rng = np.random.default_rng(pitch_seed)
-        velocity = sample_launch_velocity(rng)
-        drag_k = float(rng.uniform(*TRAIN_DRAG_RANGE))
-        name = profiles[int(rng.integers(len(profiles)))]
-        scenarios.append(
-            Scenario(
-                scenario_id=f"{split}-{i:06d}",
-                split=split,
-                condition=name,
-                pitch_id=f"{split}-{i:06d}",
-                pitch_seed=pitch_seed,
-                sensor_seed=_seed_int(sensor_ss),
-                launch_position=COURT.launch_position,
-                launch_velocity=velocity,
-                drag_k=drag_k,
-                observation_profile=PROFILES[name],
-            )
-        )
-    return scenarios
+    return [
+        training_scenario(ss, f"{split}-{i:06d}", split, profiles) for i, ss in enumerate(children)
+    ]
+
+
+def ppo_training_seed_sequence(
+    model_seed: int, env_index: int, episode: int, root: int = 3001
+) -> np.random.SeedSequence:
+    """Reproducible, disjoint PPO training streams: one per (model seed, vectorized env), shared
+    by all PPO variants trained with the same model seed."""
+    return np.random.SeedSequence(root, spawn_key=(model_seed, env_index, episode))
