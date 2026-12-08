@@ -7,15 +7,21 @@ limits and scoring.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from ballcatch.backends.base import AircraftBackend, InfrastructureError
-from ballcatch.contracts import EpisodeResult, Outcome, OutcomeReason, Scenario
+from ballcatch.contracts import EpisodeResult, Outcome, OutcomeReason, Scenario, TruthBracket
 from ballcatch.controllers.base import Controller, ControllerOutput, PolicyInput
 from ballcatch.court.ball import BallIntegrator
-from ballcatch.court.geometry import COURT, DECISION_PERIOD_TICKS, Court, tick_to_time
+from ballcatch.court.geometry import (
+    COURT,
+    DECISION_PERIOD_TICKS,
+    Court,
+    tick_to_time,
+)
 from ballcatch.court.limits import altitude_hold_velocity, limit_command
 from ballcatch.court.observations import (
     ObservationHistory,
@@ -23,6 +29,8 @@ from ballcatch.court.observations import (
     build_sensor_schedule,
 )
 from ballcatch.court.scoring import ScoreEvent, Scorer, TruthSample
+
+DECISION_PERIOD_S = tick_to_time(DECISION_PERIOD_TICKS)
 
 
 @dataclass
@@ -53,6 +61,10 @@ class EpisodeStepper:
         self.applied = np.zeros(2)
         self.desired = np.zeros(2)
         self.output: ControllerOutput | None = None
+        self.commanded_travel = 0.0
+        self.actual_travel = 0.0
+        self.n_decisions = 0
+        self.last_inference_ms: float | None = None
         self._net_offset = np.array([0.0, 0.0, court.net_offset])
         self._show_ball = getattr(backend, "show_ball", None)
 
@@ -100,6 +112,8 @@ class EpisodeStepper:
             self.output, self.desired = output, np.asarray(output.command, dtype=float)
         self.applied = limit_command(self.desired, self.applied, est.position[:2], court=self.court)
         self.backend.command(self.applied, altitude_hold_velocity(est.position[2], self.court))
+        self.commanded_travel += float(np.linalg.norm(self.applied)) * DECISION_PERIOD_S
+        self.n_decisions += 1
         if self._show_ball is not None and self._decision_tick > 0:
             self._show_ball(self.ball.position)
         self._log(self._decision_tick, self._prev.net_center - self._net_offset, decided=True)
@@ -120,10 +134,12 @@ class EpisodeStepper:
             self.history.extend(self.queue.on_tick(tick, self.ball.position))
             self._prev = cur
             if event is not None:
+                self.actual_travel += traveled
                 self.event = event
                 self._log(tick, cur.net_center - self._net_offset, decided=False)
                 return event, traveled
             if tick % DECISION_PERIOD_TICKS == 0:
+                self.actual_travel += traveled
                 self._decision_tick = tick
                 return None, traveled
             self._log(tick, cur.net_center - self._net_offset, decided=False)
@@ -161,8 +177,23 @@ class EpisodeStepper:
                 "desired_command": _v(self.desired),
                 "limited_command": _v(self.applied),
                 "prediction": None if out is None or out.prediction is None else _v(out.prediction),
+                "inference_ms": self.last_inference_ms if decided else None,
+                "forecast": None
+                if out is None or out.forecast is None or not decided
+                else _v(np.asarray(out.forecast).ravel()),
             }
         )
+
+
+def _bracket(sample) -> TruthBracket | None:
+    if sample is None:
+        return None
+    return TruthBracket(
+        time=float(sample.time),
+        ball_position=tuple(_v(sample.ball_position)),
+        ball_velocity=tuple(_v(sample.ball_velocity)),
+        net_center=tuple(_v(sample.net_center)),
+    )
 
 
 def run_episode(
@@ -184,8 +215,16 @@ def run_episode(
     try:
         stepper = EpisodeStepper(scenario, backend, court)
         stepper.begin()
+        inference_ms = []
         while True:
-            output = None if stepper.stale else controller.act(stepper.policy_input())
+            if stepper.stale:
+                output = None
+            else:
+                inp = stepper.policy_input()
+                t0 = time.perf_counter()
+                output = controller.act(inp)
+                inference_ms.append((time.perf_counter() - t0) * 1e3)
+            stepper.last_inference_ms = None if output is None else inference_ms[-1]
             stepper.apply(output)
             event, _ = stepper.advance()
             if event is not None:
@@ -201,11 +240,24 @@ def run_episode(
                 infra_error_code=err.code,
             )
         )
+    ms = np.asarray(inference_ms) if inference_ms else None
     result = EpisodeResult(
         **common,
         outcome=event.outcome,
         reason=event.reason,
         event_time=float(event.time),
         horizontal_error=None if event.horizontal_error is None else float(event.horizontal_error),
+        crossing_fraction=None
+        if event.crossing_fraction is None
+        else float(event.crossing_fraction),
+        event_before=_bracket(event.before),
+        event_after=_bracket(event.after),
+        n_decisions=stepper.n_decisions,
+        inference_ms_p50=None if ms is None else float(np.percentile(ms, 50)),
+        inference_ms_p95=None if ms is None else float(np.percentile(ms, 95)),
+        inference_ms_max=None if ms is None else float(ms.max()),
+        deadline_misses=0 if ms is None else int((ms > DECISION_PERIOD_S * 1e3).sum()),
+        commanded_travel_m=stepper.commanded_travel,
+        actual_travel_m=stepper.actual_travel,
     )
     return EpisodeRecord(result, stepper.trace, event)

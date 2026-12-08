@@ -61,3 +61,28 @@ with per-episode plant randomization through the same episode stepper used for e
 Checkpoints (`checkpoints/`, not committed) contain the policy, its input-normalization state and
 a manifest with file hashes, the plant-fit hash and the training configuration. Training writes a
 rolling recovery checkpoint and resumes from it automatically.
+
+## Benchmark, report and replay viewer
+
+```bash
+uv run ballcatch benchmark --suite final              # PX4 SITL, all 7 controller runs, resumable
+uv run ballcatch benchmark --suite dev --backend lightweight     # same harness, seconds
+uv run ballcatch benchmark --suite final --report-only           # rebuild report from attempts
+uv run ballcatch export-replays runs/benchmark-final-px4 --to viewer/replays
+```
+
+The benchmark runs the ballistic controller once per case and each PPO variant once per model
+seed (3, 7, 19) and case. Every attempt is written atomically under a key containing scenario,
+backend, controller, checkpoint hash and attempt number, so killing and rerunning the same
+command resumes without duplicate rows. A resume refuses a changed suite, checkpoint or plant
+fit. Infrastructure errors are retried once in a fresh simulator; the harness exits cleanly
+(status 3) when free disk space falls below `--min-free-gb`. Each run directory gets
+`report.md`/`report.json`: catch rate per condition and seed, paired differences with 95%
+pitch-grouped bootstrap intervals, crossing error, travel, inference latency, coverage,
+infrastructure failures and learned-vs-ballistic forecast accuracy.
+
+`viewer/index.html` is a static page that works offline straight from disk. It loads the bundled
+example replays (`viewer/replays/replays.js`), or any exported replay JSON through its file
+picker. It provides timeline scrubbing, ball truth, delivered and dropped observations, the
+forecast trajectory at each decision, the net footprint and a catch/miss annotation. Deep links
+like `index.html#i=1&t=1.2` open replay 1 paused at 1.2 s.

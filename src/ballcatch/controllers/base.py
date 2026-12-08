@@ -25,6 +25,7 @@ class PolicyInput:
 class ControllerOutput:
     command: np.ndarray  # desired horizontal velocity, ENU (east, north) [m/s]
     prediction: np.ndarray | None = None  # predicted ball crossing (east, north, up), if any
+    forecast: np.ndarray | None = None  # (k, 3) predicted ball positions ahead, for replays
 
 
 class Controller(Protocol):

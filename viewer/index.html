@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ball-catch replay viewer</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6;
+    --court: #eef1ec; --ball: #d9480f; --obs: #1c7ed6; --drop: #adb5bd; --fc: #7048e8;
+    --net: #2b8a3e; --est: #868e96; --catch: #2b8a3e; --miss: #c92a2a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --ink: #ecece8; --muted: #9a9a93; --line: #34342f;
+      --court: #23271f; --ball: #ff8a4c; --obs: #4dabf7; --drop: #5c636a; --fc: #9775fa;
+      --net: #51cf66; --est: #adb5bd; --catch: #51cf66; --miss: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  select, button, input[type=file] { font: inherit; color: inherit; }
+  select, button { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  button { cursor: pointer; min-width: 64px; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr); gap: 16px; padding: 16px; }
+  .views { display: grid; gap: 12px; }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  figcaption { color: var(--muted); font-size: 12px; margin: 0 0 4px 4px; }
+  canvas { width: 100%; display: block; }
+  .timeline { display: flex; gap: 10px; align-items: center; background: var(--panel);
+              border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .timeline input[type=range] { flex: 1; }
+  .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; align-self: start; }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+  aside h2:first-child { margin-top: 0; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; color: #fff; }
+  .legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ball-catch replay</h1>
+  <select id="pick" aria-label="Replay"></select>
+  <label>Open replay JSON <input id="file" type="file" accept=".json,application/json"></label>
+</header>
+<main id="app">
+  <div class="views">
+    <figure><figcaption>Top view (east → right, north ↑), court 12 × 8 m</figcaption><canvas id="top"></canvas></figure>
+    <figure><figcaption>Side view (east → right, up ↑)</figcaption><canvas id="side"></canvas></figure>
+    <div class="timeline">
+      <button id="play">Play</button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
+      </select>
+      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
+      <span class="mono" id="clock">0.00 s</span>
+    </div>
+  </div>
+  <aside id="info"></aside>
+</main>
+<script src="replays/replays.js" onerror="window.BALLCATCH_REPLAYS = window.BALLCATCH_REPLAYS || []"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let replays = (window.BALLCATCH_REPLAYS || []).slice();
+let R = null, t = 0, playing = false, last = null;
+
+function lerp(a, b, s) { return a.map((v, i) => v + (b[i] - v) * s); }
+
+function sampleBall(time) {
+  const T = R.ball_truth;
+  const i = Math.min(T.length - 2, Math.max(0, Math.floor(time * 100)));
+  const s = Math.min(1, Math.max(0, (time - T[i][0]) / (T[i + 1][0] - T[i][0] || 1)));
+  return lerp(T[i].slice(1), T[i + 1].slice(1), s);
+}
+
+function frameAt(time) {
+  const F = R.frames;
+  let k = 0;
+  while (k + 1 < F.length && F[k + 1].t <= time) k++;
+  const a = F[k], b = F[Math.min(k + 1, F.length - 1)];
+  const s = b.t > a.t ? Math.min(1, Math.max(0, (time - a.t) / (b.t - a.t))) : 0;
+  let d = k; while (d > 0 && !F[d].decision) d--;
+  return { aircraft: lerp(a.aircraft, b.aircraft, s), decision: F[d], frame: a };
+}
+
+function endTime() { return R.event.time ?? R.frames[R.frames.length - 1].t; }
+
+function setup(canvas, xr, yr) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = Math.round(w * (yr[1] - yr[0]) / (xr[1] - xr[0]));
+  canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.height = h + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const sx = w / (xr[1] - xr[0]), sy = h / (yr[1] - yr[0]);
+  return { ctx, w, h, X: (x) => (x - xr[0]) * sx, Y: (y) => h - (y - yr[0]) * sy, s: sx };
+}
+
+function dot(v, x, y, r, color, hollow) {
+  v.ctx.beginPath(); v.ctx.arc(v.X(x), v.Y(y), r, 0, 2 * Math.PI);
+  if (hollow) { v.ctx.strokeStyle = color; v.ctx.lineWidth = 1.2; v.ctx.stroke(); }
+  else { v.ctx.fillStyle = color; v.ctx.fill(); }
+}
+
+function path(v, pts, color, width, dash) {
+  if (pts.length < 2) return;
+  const c = v.ctx; c.beginPath(); c.setLineDash(dash || []);
+  pts.forEach((p, i) => (i ? c.lineTo(v.X(p[0]), v.Y(p[1])) : c.moveTo(v.X(p[0]), v.Y(p[1]))));
+  c.strokeStyle = color; c.lineWidth = width; c.stroke(); c.setLineDash([]);
+}
+
+function draw() {
+  if (!R) return;
+  const C = R.court, ball = sampleBall(t), fr = frameAt(t);
+  const net = [fr.aircraft[0], fr.aircraft[1], fr.aircraft[2] + C.net_offset];
+  const trail = R.ball_truth.filter((p) => p[0] <= t).map((p) => p.slice(1));
+  const obs = R.observations.filter((o) => o.delivery <= t);
+  const fc = fr.decision && fr.decision.forecast ? fr.decision.forecast : null;
+  const fcPts = [];
+  if (fc) for (let i = 0; i + 2 < fc.length; i += 3) fcPts.push(fc.slice(i, i + 3));
+  const ended = R.event.time != null && t >= R.event.time - 1e-6;
+  const color = { ball: css("--ball"), obs: css("--obs"), drop: css("--drop"), fc: css("--fc"),
+                  net: css("--net"), est: css("--est"), court: css("--court"), line: css("--line"),
+                  ink: css("--ink"), muted: css("--muted"), hit: R.event.outcome === "catch" ? css("--catch") : css("--miss") };
+
+  // Top view
+  const top = setup($("top"), [C.east[0] - 0.3, C.east[1] + 0.3], [C.north[0] - 0.3, C.north[1] + 0.3]);
+  top.ctx.fillStyle = color.court;
+  top.ctx.fillRect(top.X(C.east[0]), top.Y(C.north[1]), top.X(C.east[1]) - top.X(C.east[0]), top.Y(C.north[0]) - top.Y(C.north[1]));
+  top.ctx.strokeStyle = color.line; top.ctx.strokeRect(top.X(C.east[0]), top.Y(C.north[1]), top.X(C.east[1]) - top.X(C.east[0]), top.Y(C.north[0]) - top.Y(C.north[1]));
+  path(top, trail.map((p) => [p[0], p[1]]), color.ball, 1.5);
+  for (const o of obs) dot(top, o.position[0], o.position[1], 2.5, o.available ? color.obs : color.drop, !o.available);
+  if (fcPts.length) { path(top, [[ball[0], ball[1]], ...fcPts.map((p) => [p[0], p[1]])], color.fc, 2, [5, 4]); fcPts.forEach((p) => dot(top, p[0], p[1], 3, color.fc)); }
+  top.ctx.beginPath(); top.ctx.arc(top.X(net[0]), top.Y(net[1]), C.net_radius * top.s, 0, 2 * Math.PI);
+  top.ctx.fillStyle = color.net + "33"; top.ctx.fill(); top.ctx.strokeStyle = color.net; top.ctx.lineWidth = 2; top.ctx.stroke();
+  if (fr.frame.estimate) dot(top, fr.frame.estimate[0], fr.frame.estimate[1], 2, color.est);
+  dot(top, ball[0], ball[1], 5, color.ball);
+
+  // Side view
+  const side = setup($("side"), [C.east[0] - 0.3, C.east[1] + 0.3], [0, 5]);
+  side.ctx.strokeStyle = color.line; side.ctx.beginPath(); side.ctx.moveTo(0, side.Y(0)); side.ctx.lineTo(side.w, side.Y(0)); side.ctx.stroke();
+  path(side, R.ball_truth.map((p) => [p[1], p[3]]), color.line, 1, [2, 3]);
+  path(side, trail.map((p) => [p[0], p[2]]), color.ball, 1.5);
+  for (const o of obs) dot(side, o.position[0], o.position[2], 2.5, o.available ? color.obs : color.drop, !o.available);
+  if (fcPts.length) { path(side, [[ball[0], ball[2]], ...fcPts.map((p) => [p[0], p[2]])], color.fc, 2, [5, 4]); fcPts.forEach((p) => dot(side, p[0], p[2], 3, color.fc)); }
+  side.ctx.strokeStyle = color.net; side.ctx.lineWidth = 3; side.ctx.beginPath();
+  side.ctx.moveTo(side.X(net[0] - C.net_radius), side.Y(net[2])); side.ctx.lineTo(side.X(net[0] + C.net_radius), side.Y(net[2])); side.ctx.stroke();
+  dot(side, fr.aircraft[0], fr.aircraft[2], 4, color.est);
+  dot(side, ball[0], ball[2], 5, color.ball);
+
+  if (ended) {
+    const label = R.event.outcome === "catch" ? "CATCH" : "MISS";
+    for (const v of [top, side]) {
+      v.ctx.font = "600 18px system-ui"; v.ctx.fillStyle = color.hit; v.ctx.fillText(label + " · " + R.event.reason.replace(/_/g, " "), 12, 26);
+    }
+  }
+  $("scrub").value = Math.round((t / endTime()) * 1000);
+  $("clock").textContent = t.toFixed(2) + " s";
+  info(fr, obs, ended);
+}
+
+function info(fr, obs, ended) {
+  const s = R.scenario, e = R.event, cmd = fr.decision ? fr.decision.command : null;
+  const out = e.outcome === "catch" ? "var(--catch)" : "var(--miss)";
+  const delivered = obs.filter((o) => o.available).length, dropped = obs.length - delivered;
+  $("info").innerHTML = `
+    <h2>Episode</h2>
+    <dl><dt>Controller</dt><dd>${R.controller}</dd><dt>Backend</dt><dd>${R.backend}</dd>
+    <dt>Scenario</dt><dd class="mono">${s.scenario_id}</dd><dt>Condition</dt><dd>${s.condition.replace(/_/g, " ")}</dd>
+    <dt>Drag k</dt><dd class="mono">${s.drag_k.toFixed(3)} /m</dd>
+    <dt>Launch v</dt><dd class="mono">${s.launch_velocity.map((v) => v.toFixed(2)).join(", ")} m/s</dd></dl>
+    <h2>Outcome</h2>
+    <p><span class="badge" style="background:${out}">${e.outcome.toUpperCase()}</span> ${e.reason.replace(/_/g, " ")}${ended ? "" : " (at " + (e.time ?? 0).toFixed(2) + " s)"}</p>
+    <dl><dt>Event time</dt><dd class="mono">${e.time == null ? "–" : e.time.toFixed(3) + " s"}</dd>
+    <dt>Crossing error</dt><dd class="mono">${e.horizontal_error == null ? "no crossing" : e.horizontal_error.toFixed(3) + " m"}</dd>
+    <dt>Net radius</dt><dd class="mono">${R.court.net_radius} m</dd></dl>
+    <h2>Now</h2>
+    <dl><dt>Command</dt><dd class="mono">${cmd ? cmd.map((v) => v.toFixed(2)).join(", ") + " m/s" : "–"}</dd>
+    <dt>Observations</dt><dd class="mono">${delivered} delivered, ${dropped} dropped</dd></dl>
+    <h2>Legend</h2>
+    <ul class="legend">
+      <li><span class="sw" style="background:var(--ball)"></span>Ball truth</li>
+      <li><span class="sw" style="background:var(--obs)"></span>Delivered observation</li>
+      <li><span class="sw" style="border:1.5px solid var(--drop)"></span>Dropped observation</li>
+      <li><span class="sw" style="background:var(--fc)"></span>Forecast at the last decision</li>
+      <li><span class="sw" style="background:var(--net)"></span>Net footprint (r = ${R.court.net_radius} m)</li>
+    </ul>`;
+}
+
+function load(replay) { R = replay; t = 0; playing = false; $("play").textContent = "Play"; draw(); }
+
+function refreshPicker(select) {
+  $("pick").innerHTML = replays.map((r, i) => `<option value="${i}">${r.event.outcome.toUpperCase()} · ${r.title}</option>`).join("");
+  if (select != null) $("pick").value = select;
+}
+
+function tick(now) {
+  if (playing && R) {
+    if (last != null) t = Math.min(endTime(), t + ((now - last) / 1000) * parseFloat($("speed").value));
+    if (t >= endTime()) { playing = false; $("play").textContent = "Play"; }
+    draw();
+  }
+  last = now; requestAnimationFrame(tick);
+}
+
+$("pick").addEventListener("change", (e) => load(replays[+e.target.value]));
+$("scrub").addEventListener("input", (e) => { playing = false; $("play").textContent = "Play"; t = (e.target.value / 1000) * endTime(); draw(); });
+$("play").addEventListener("click", () => { if (!R) return; if (t >= endTime()) t = 0; playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; });
+$("file").addEventListener("change", async (e) => {
+  for (const f of e.target.files) replays.push(JSON.parse(await f.text()));
+  refreshPicker(replays.length - 1); load(replays[replays.length - 1]);
+});
+window.addEventListener("resize", draw);
+window.addEventListener("keydown", (e) => {
+  if (!R) return;
+  if (e.key === " ") { e.preventDefault(); $("play").click(); }
+  if (e.key === "ArrowRight") { t = Math.min(endTime(), t + 0.05); draw(); }
+  if (e.key === "ArrowLeft") { t = Math.max(0, t - 0.05); draw(); }
+});
+
+// Deep link: index.html#i=1&t=1.25 opens replay 1 paused at 1.25 s.
+const hash = new URLSearchParams(location.hash.slice(1));
+if (replays.length) {
+  const i = Math.min(replays.length - 1, Math.max(0, parseInt(hash.get("i") || "0", 10) || 0));
+  refreshPicker(i); load(replays[i]);
+  if (hash.has("t")) { t = Math.min(endTime(), Math.max(0, parseFloat(hash.get("t")) || 0)); draw(); }
+}
+else $("info").innerHTML = '<p class="empty">No bundled replays. Open an exported replay JSON with the file picker above.</p>';
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

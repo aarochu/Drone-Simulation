@@ -43,4 +43,7 @@ class PPOController:
         prediction = None
         if fc is not None and fc[1][-1] > 0:
             prediction = np.asarray(fc[0][-1])
-        return ControllerOutput(command=action_to_command(action), prediction=prediction)
+        forecast = None if fc is None else np.asarray(fc[0])[np.asarray(fc[1]) > 0]
+        return ControllerOutput(
+            command=action_to_command(action), prediction=prediction, forecast=forecast
+        )

@@ -1,4 +1,4 @@
-.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest adapter evaluate-smoke-px4
+.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest adapter evaluate-smoke-px4 benchmark-final viewer
 
 UV ?= $(shell command -v uv || echo $(HOME)/.local/bin/uv)
 
@@ -33,3 +33,9 @@ adapter:           ## build the C++ Gazebo -> Python adapter
 
 evaluate-smoke-px4: adapter  ## Ticket 3 acceptance: ballistic controller on the smoke suite in SITL
 	$(UV) run ballcatch evaluate --suite smoke --backend px4 --controller ballistic
+
+benchmark-final: adapter  ## Ticket 6: all controllers on the final suite in SITL (resumable)
+	$(UV) run ballcatch benchmark --suite final --backend px4 --replays viewer/replays
+
+viewer:            ## open the offline replay viewer
+	xdg-open viewer/index.html

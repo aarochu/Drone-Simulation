@@ -95,6 +95,43 @@ def calibrate(out_dir: Path, from_data: Path | None) -> int:
     return 0
 
 
+def run_benchmark(args) -> int:
+    from ballcatch.eval.benchmark import benchmark
+    from ballcatch.eval.replay import export_replays
+    from ballcatch.eval.report import write_report
+
+    run_dir = args.run_dir or args.out / f"benchmark-{args.suite}-{args.backend}"
+    status = 0
+    if not args.report_only:
+        status = benchmark(
+            args.suite,
+            args.backend,
+            args.out,
+            args.checkpoints,
+            args.min_free_gb,
+            args.limit,
+            args.only,
+            run_dir,
+        )
+        if status:
+            return status
+    rep = write_report(run_dir)
+    for path in export_replays(run_dir, run_dir / "replays"):
+        print(f"[replay] wrote {path}")
+        if args.replays is not None:
+            args.replays.mkdir(parents=True, exist_ok=True)
+            (args.replays / path.name).write_text(path.read_text())
+    if args.replays is not None:
+        from ballcatch.eval.replay import write_replay_index
+
+        write_replay_index(args.replays)
+    print((run_dir / "report.md").read_text())
+    if not rep["complete"]:
+        print("[benchmark] INCOMPLETE: coverage below 98% for at least one controller")
+        return 4
+    return 0
+
+
 def train_ppo(variant, seeds, rollouts, out, sequential) -> int:
     import subprocess
     import sys
@@ -170,10 +207,35 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=Path("checkpoints"))
     p.add_argument("--sequential", action="store_true", help="train seeds one at a time")
 
+    p = sub.add_parser("benchmark", help="All controllers over a frozen suite, paired report")
+    p.add_argument("--suite", choices=["smoke", "dev", "final"], required=True)
+    p.add_argument("--backend", choices=["px4", "lightweight"], default="px4")
+    p.add_argument("--out", type=Path, default=Path("runs"))
+    p.add_argument("--run-dir", type=Path, default=None, help="override the run directory")
+    p.add_argument("--checkpoints", type=Path, default=Path("checkpoints"))
+    p.add_argument("--min-free-gb", type=float, default=2.0)
+    p.add_argument("--limit", type=int, default=None, help="first N cases (debugging only)")
+    p.add_argument("--only", nargs="+", default=None, help="controller labels or variants")
+    p.add_argument("--report-only", action="store_true")
+    p.add_argument("--replays", type=Path, default=None, help="also copy replays here")
+
+    p = sub.add_parser("export-replays", help="Export example replays from a benchmark run")
+    p.add_argument("run_dir", type=Path)
+    p.add_argument("--to", type=Path, default=Path("viewer/replays"))
+    p.add_argument("--prefer", default="ppo-forecast-s3")
+
     p = sub.add_parser("train-forecast", help="Train the residual ball-motion forecast")
     p.add_argument("--out", type=Path, default=Path("checkpoints/forecast"))
 
     args = parser.parse_args(argv)
+    if args.command == "benchmark":
+        return run_benchmark(args)
+    if args.command == "export-replays":
+        from ballcatch.eval.replay import export_replays
+
+        for path in export_replays(args.run_dir, args.to, prefer=args.prefer):
+            print(f"[replay] wrote {path}")
+        return 0
     if args.command == "train-forecast":
         from ballcatch.training.forecast import train_forecast
 

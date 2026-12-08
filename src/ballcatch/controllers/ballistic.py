@@ -13,6 +13,7 @@ import numpy as np
 
 from ballcatch.controllers.base import ZERO_OUTPUT, ControllerOutput, PolicyInput
 from ballcatch.court.geometry import COURT, GRAVITY, Court
+from ballcatch.training.features import FORECAST_HORIZONS_S
 
 MIN_SAMPLES = 4
 GAIN = 1.5
@@ -69,13 +70,16 @@ class BallisticController:
         fit = fit_ballistic(inp.observations)
         if fit is None:
             return ZERO_OUTPUT
+        forecast = np.array([fit.position_at(inp.time + h) for h in FORECAST_HORIZONS_S])
         net_height = inp.aircraft.position[2] + self.court.net_offset
         t_cross = fit.descending_crossing_time(net_height, after=inp.time)
         if t_cross is None:
-            return ZERO_OUTPUT
+            return ControllerOutput(command=np.zeros(2), forecast=forecast)
         target = fit.position_at(t_cross)
         displacement = target[:2] - np.asarray(inp.aircraft.position[:2])
-        return ControllerOutput(command=self.gain * displacement, prediction=target)
+        return ControllerOutput(
+            command=self.gain * displacement, prediction=target, forecast=forecast
+        )
 
 
 class StationaryController:

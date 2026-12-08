@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 Vec3 = tuple[float, float, float]
 Vec2 = tuple[float, float]
@@ -97,6 +97,16 @@ class TickTrace(_Frozen):
     desired_command: Vec2 | None = None
     limited_command: Vec2 | None = None
     prediction: Vec3 | None = None
+    forecast: list[float] | None = None  # flattened (k, 3) predicted ball positions
+
+
+class TruthBracket(_Frozen):
+    """One truth sample of the pair bracketing the scoring event (enables recomputation)."""
+
+    time: float
+    ball_position: Vec3
+    ball_velocity: Vec3
+    net_center: Vec3
 
 
 class EpisodeResult(_Frozen):
@@ -114,3 +124,20 @@ class EpisodeResult(_Frozen):
     )
     trace_path: str | None = None
     infra_error_code: str | None = None
+    # v3: scoring bracket, inference timing and travel
+    crossing_fraction: float | None = None
+    event_before: TruthBracket | None = None
+    event_after: TruthBracket | None = None
+    n_decisions: int | None = None
+    inference_ms_p50: float | None = None
+    inference_ms_p95: float | None = None
+    inference_ms_max: float | None = None
+    deadline_misses: int | None = Field(
+        default=None, description="Decisions whose inference exceeded the 50 ms period"
+    )
+    commanded_travel_m: float | None = Field(
+        default=None, description="Integral of the applied horizontal command magnitude [m]"
+    )
+    actual_travel_m: float | None = Field(
+        default=None, description="Horizontal path length of the aircraft truth [m]"
+    )
