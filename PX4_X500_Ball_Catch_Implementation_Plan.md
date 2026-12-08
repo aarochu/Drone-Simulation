@@ -1,5 +1,5 @@
 # PX4 X500 Ball Catch
-## Implementation specification v1.4
+## Implementation specification v1.5
 
 Build a reproducible robotics benchmark in which a simulated PX4 X500 carries a virtual horizontal net and catches a foam ball pitched across a 3D indoor court. Compare a ballistic controller, PPO, and PPO with a learned ball-motion forecast. Train in a lightweight environment, evaluate every controller through the same PX4 software-in-the-loop flight stack, and publish a replay and a paired evaluation report.
 
@@ -163,6 +163,17 @@ Details the spec leaves open, fixed during Tickets 4 and 5:
   - **Catch rates:** ballistic 22%; plain PPO 13/12/6% and forecast PPO 13/11/9% for seeds 3/7/19. A controller that knows the true crossing point reaches 31%, so about two-thirds of pitches are out of reach for the fitted plant.
   - **Forecast accuracy (selected epoch 24):** displacement RMSE at 0.25/0.50/0.75 s is 0.07/0.13/0.22 m, against 0.17/0.32/0.53 m for the ballistic fit on the same windows and horizons.
   - Benchmark claims use the PX4 final suite (Ticket 6).
+
+## Final results (v1.5)
+
+The final SITL benchmark (`uv run ballcatch benchmark --suite final`) ran 1,750 PX4 episodes in about 2.2 hours. Every controller and seed resolved 250/250 cases, with no infrastructure failures and no inference deadline misses (p95 at most 1.3 ms). The full report is in `docs/results/final-px4-report.md`, and the example replays are in `viewer/replays/`.
+
+- **Catch rate:** ballistic 18.0%; plain PPO 7.6% (seeds 8.4 / 7.2 / 7.2%); forecast PPO 8.4% (10.0 / 8.0 / 7.2%).
+- **Forecast PPO − plain PPO:** +0.8 pp [−0.9, +2.7] overall. Clean pitches show +4.7 pp [+0.7, +10.0]; the delay and dropout intervals include zero. This is a small effect conditional on three model seeds.
+- **PPO − ballistic:** plain −10.4 pp [−16.3, −5.1], forecast −9.6 pp [−15.7, −4.3]. Each seed trails ballistic by a similar margin.
+- **Shifted-drag and combined conditions:** every controller catches 0%. Heavier drag shortens the pitches beyond what the fitted aircraft can reach in time, so these conditions do not separate the controllers.
+- **Forecast accuracy:** on the suite's pitches the learned forecast roughly halves ballistic displacement RMSE (0.12 / 0.22 / 0.36 m vs 0.24 / 0.46 / 0.71 m at 0.25 / 0.50 / 0.75 s). The largest gains are under shifted drag. Better forecasts did not translate into catches, because the bottleneck is aircraft reach, not prediction.
+- The dev suite through PX4 (700 episodes, 100% coverage) gave the same ordering. The lightweight and PX4 catch rates agree within a few points.
 
 ## Reference documentation
 
