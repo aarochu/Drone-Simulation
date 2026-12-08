@@ -2,11 +2,12 @@
   "manifest_seed": 1,
   "results": [
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "scenario_id": "smoke-straight_catch",
       "controller_id": "stationary",
       "backend": "world",
       "checkpoint_id": null,
+      "attempt": 1,
       "outcome": "catch",
       "reason": "caught",
       "event_time": 1.260391237,
@@ -17,11 +18,12 @@
       "observations_delivered": 26
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "scenario_id": "smoke-diagonal_reachable_miss",
       "controller_id": "stationary",
       "backend": "world",
       "checkpoint_id": null,
+      "attempt": 1,
       "outcome": "miss",
       "reason": "outside_radius",
       "event_time": 1.260046177,
@@ -32,11 +34,12 @@
       "observations_delivered": 26
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "scenario_id": "smoke-between_tick_catch",
       "controller_id": "stationary",
       "backend": "world",
       "checkpoint_id": null,
+      "attempt": 1,
       "outcome": "catch",
       "reason": "caught",
       "event_time": 1.260871241,
@@ -47,11 +50,12 @@
       "observations_delivered": 26
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "scenario_id": "smoke-ascending_crossing_ignored",
       "controller_id": "stationary",
       "backend": "world",
       "checkpoint_id": null,
+      "attempt": 1,
       "outcome": "miss",
       "reason": "ball_left_court",
       "event_time": 1.16,
@@ -62,11 +66,12 @@
       "observations_delivered": 24
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "scenario_id": "smoke-low_lob_floor",
       "controller_id": "stationary",
       "backend": "world",
       "checkpoint_id": null,
+      "attempt": 1,
       "outcome": "miss",
       "reason": "ball_hit_floor",
       "event_time": 0.72,

@@ -37,11 +37,12 @@ def run_episode(
     controller: Controller,
     court: Court = COURT,
     checkpoint_id: str | None = None,
+    attempt: int = 1,
 ) -> EpisodeRecord:
     controller.reset()
     try:
         backend.start_episode(scenario)
-        record = _run(scenario, backend, controller, court, checkpoint_id)
+        record = _run(scenario, backend, controller, court, checkpoint_id, attempt)
         backend.end_episode()
         return record
     except InfrastructureError as err:
@@ -51,6 +52,7 @@ def run_episode(
                 controller_id=controller.controller_id,
                 backend=backend.name,
                 checkpoint_id=checkpoint_id,
+                attempt=attempt,
                 outcome=Outcome.INFRA_ERROR,
                 reason=OutcomeReason.INFRASTRUCTURE,
                 event_time=None,
@@ -59,7 +61,7 @@ def run_episode(
         )
 
 
-def _run(scenario, backend, controller, court, checkpoint_id) -> EpisodeRecord:
+def _run(scenario, backend, controller, court, checkpoint_id, attempt) -> EpisodeRecord:
     ball = BallIntegrator(scenario.launch_position, scenario.launch_velocity, scenario.drag_k)
     queue = ObservationQueue(
         build_sensor_schedule(
@@ -137,6 +139,9 @@ def _run(scenario, backend, controller, court, checkpoint_id) -> EpisodeRecord:
         decided = tick % DECISION_PERIOD_TICKS == 0 and event is None
         if decided:
             decide(t)
+            show_ball = getattr(backend, "show_ball", None)
+            if show_ball is not None:
+                show_ball(ball.position)
         log(tick, cur.net_center - net_offset, decided)
         if event is not None:
             break
@@ -147,6 +152,7 @@ def _run(scenario, backend, controller, court, checkpoint_id) -> EpisodeRecord:
         controller_id=controller.controller_id,
         backend=backend.name,
         checkpoint_id=checkpoint_id,
+        attempt=attempt,
         outcome=event.outcome,
         reason=event.reason,
         event_time=float(event.time),

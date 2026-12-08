@@ -13,7 +13,7 @@ OUT="$REPO/runs/sitl-smoke-$(date -u +%Y%m%dT%H%M%SZ)"
 	echo "PX4 SITL not built; run 'make px4-setup' first" >&2
 	exit 1
 }
-if pgrep -x px4 >/dev/null || pgrep -f "gz sim" >/dev/null; then
+if pgrep -x px4 >/dev/null || pgrep -x gz-sim-main >/dev/null; then
 	echo "A px4 or gz sim process is already running; stop it first" >&2
 	exit 1
 fi
@@ -30,7 +30,7 @@ cleanup() {
 	kill -TERM -- "-$PX4_PGID" 2>/dev/null || true
 	sleep 2
 	kill -KILL -- "-$PX4_PGID" 2>/dev/null || true
-	pkill -f "gz sim" 2>/dev/null || true
+	pkill -x gz-sim-main 2>/dev/null || true
 }
 trap cleanup EXIT
 

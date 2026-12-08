@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 Vec3 = tuple[float, float, float]
 Vec2 = tuple[float, float]
@@ -105,6 +105,7 @@ class EpisodeResult(_Frozen):
     controller_id: str
     backend: Literal["world", "lightweight", "px4"]
     checkpoint_id: str | None = None
+    attempt: int = Field(default=1, ge=1, description="1 = first try; 2 = retry in fresh instance")
     outcome: Outcome
     reason: OutcomeReason
     event_time: float | None = Field(description="Scorer event time since launch [s]")

@@ -30,3 +30,18 @@ make sim-manifest  # re-record versions after any flight-stack change
 
 Override the checkout location with `PX4_HOME`. Smoke logs go to `runs/sitl-smoke-*/`; the
 reference passing run is in [`fixtures/sitl_smoke/`](fixtures/sitl_smoke/).
+
+## Evaluating controllers
+
+```bash
+uv run ballcatch evaluate --suite smoke --backend lightweight --controller ballistic
+make evaluate-smoke-px4   # same suite through PX4 SITL (builds the Gazebo adapter first)
+```
+
+Each run writes `runs/<run-id>/` with `config.json`, `suite.json`, one `results.jsonl` row per
+attempt and zstd Parquet traces. The PX4 backend starts Gazebo with the court world
+(`sim/worlds/`), the C++ truth adapter (`sim/adapter/`) and PX4 in standalone mode, then runs
+startup checks (origin alignment, cardinal-direction agreement between Gazebo truth and the PX4
+estimate, offboard setpoint-stream independence) before the first episode. An infrastructure
+failure is retried once in a fresh instance under the same scenario ID. The reference passing
+SITL run is in [`fixtures/sitl_ballistic_smoke/`](fixtures/sitl_ballistic_smoke/).

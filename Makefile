@@ -1,4 +1,4 @@
-.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest
+.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest adapter evaluate-smoke-px4
 
 UV ?= $(shell command -v uv || echo $(HOME)/.local/bin/uv)
 
@@ -26,3 +26,10 @@ sitl-smoke:        ## headless X500 arm/takeoff/hold/east/north/land with logs
 
 sim-manifest:      ## record PX4 SHA, Gazebo/toolchain versions to sim/sim_manifest.json
 	$(UV) run --group sim python sim/bootstrap/write_manifest.py
+
+adapter:           ## build the C++ Gazebo -> Python adapter
+	cmake -S sim/adapter -B sim/build/adapter -G Ninja -DCMAKE_BUILD_TYPE=Release
+	cmake --build sim/build/adapter
+
+evaluate-smoke-px4: adapter  ## Ticket 3 acceptance: ballistic controller on the smoke suite in SITL
+	$(UV) run --group sim ballcatch evaluate --suite smoke --backend px4 --controller ballistic

@@ -1,0 +1,12 @@
+{
+  "suite": "smoke",
+  "suite_hash": "f55175ed4703a5f7",
+  "backend": "px4",
+  "controller": "ballistic",
+  "n_scenarios": 5,
+  "full_rate_traces": true,
+  "git_sha": "fb7a3395d51a9d28fdc744703eca26829081479e",
+  "python": "3.12.16",
+  "ballcatch": "0.1.0",
+  "started_at": "20261208T174512Z"
+}

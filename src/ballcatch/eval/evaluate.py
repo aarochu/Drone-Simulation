@@ -85,35 +85,56 @@ def evaluate(
     )
 
     controller = CONTROLLERS[controller_name]()
-    backend = make_backend(backend_name)
-    results = []
+    backend_kwargs = {"log_dir": run_dir / "sitl" / "instance-1"} if backend_name == "px4" else {}
+    backend = make_backend(backend_name, **backend_kwargs)
+    instances = 1
+    results = []  # every attempt, including failed ones
+    final = []  # one resolved (or unresolved) result per scenario
     try:
         with (run_dir / "results.jsonl").open("a") as results_file:
             for i, scenario in enumerate(suite):
-                record = run_episode(scenario, backend, controller)
-                result = record.result
-                if record.trace:
-                    path = run_dir / "traces" / f"{scenario.scenario_id}.parquet"
-                    write_trace(record.trace, path, decision_rate_only=not full_rate)
-                    result = result.model_copy(
-                        update={"trace_path": str(path.relative_to(run_dir))}
+                for attempt in (1, 2):
+                    record = run_episode(scenario, backend, controller, attempt=attempt)
+                    result = record.result
+                    if record.trace:
+                        name = f"{scenario.scenario_id}.a{attempt}.parquet"
+                        path = run_dir / "traces" / name
+                        write_trace(record.trace, path, decision_rate_only=not full_rate)
+                        result = result.model_copy(
+                            update={"trace_path": str(path.relative_to(run_dir))}
+                        )
+                    results_file.write(result.model_dump_json() + "\n")
+                    results_file.flush()
+                    results.append(result)
+                    err = (
+                        "-" if result.horizontal_error is None else f"{result.horizontal_error:.3f}"
                     )
-                results_file.write(result.model_dump_json() + "\n")
-                results_file.flush()
-                results.append(result)
-                err = "-" if result.horizontal_error is None else f"{result.horizontal_error:.3f}"
-                print(
-                    f"[{i + 1:>3}/{len(suite)}] {scenario.scenario_id:38} "
-                    f"{result.outcome.value:21} {result.reason.value:20} err={err}"
-                )
+                    extra = f" [{result.infra_error_code}]" if result.infra_error_code else ""
+                    print(
+                        f"[{i + 1:>3}/{len(suite)}] a{attempt} {scenario.scenario_id:38} "
+                        f"{result.outcome.value:21} {result.reason.value:20} err={err}{extra}"
+                    )
+                    if result.outcome is not Outcome.INFRA_ERROR:
+                        break
+                    # Retry the same scenario once in a fresh instance.
+                    backend.close()
+                    instances += 1
+                    if backend_name == "px4":
+                        backend_kwargs = {"log_dir": run_dir / "sitl" / f"instance-{instances}"}
+                    backend = make_backend(backend_name, **backend_kwargs)
+                final.append(result)
     finally:
         backend.close()
+        report = getattr(backend, "startup_report", None)
+        if report:
+            (run_dir / "startup_report.json").write_text(json.dumps(report, indent=2) + "\n")
 
-    counts = Counter(r.outcome for r in results)
+    counts = Counter(r.outcome for r in final)
     valid = counts[Outcome.CATCH] + counts[Outcome.MISS]
     rate = counts[Outcome.CATCH] / valid if valid else float("nan")
     print(
         f"\ncatch rate {counts[Outcome.CATCH]}/{valid} = {rate:.1%}; "
-        f"infrastructure errors {counts[Outcome.INFRA_ERROR]}; run dir {run_dir}"
+        f"unresolved infrastructure errors {counts[Outcome.INFRA_ERROR]} "
+        f"({len(results) - len(final)} retried); instances {instances}; run dir {run_dir}"
     )
-    return run_dir, results
+    return run_dir, final
