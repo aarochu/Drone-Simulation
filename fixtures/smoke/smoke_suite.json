@@ -1,0 +1,140 @@
+{
+  "manifest_seed": 1,
+  "scenarios": [
+    {
+      "schema_version": 1,
+      "scenario_id": "smoke-straight_catch",
+      "split": "smoke",
+      "condition": "clean",
+      "pitch_id": "smoke-straight_catch",
+      "pitch_seed": 0,
+      "sensor_seed": 1641411168,
+      "launch_position": [
+        0.5,
+        0.0,
+        1.1
+      ],
+      "launch_velocity": [
+        6.370199676,
+        0.0,
+        7.0
+      ],
+      "drag_k": 0.015,
+      "observation_profile": {
+        "name": "clean",
+        "noise_std": 0.02,
+        "delay_s": 0.0,
+        "dropout_prob": 0.0
+      },
+      "max_duration": 4.0
+    },
+    {
+      "schema_version": 1,
+      "scenario_id": "smoke-diagonal_reachable_miss",
+      "split": "smoke",
+      "condition": "clean",
+      "pitch_id": "smoke-diagonal_reachable_miss",
+      "pitch_seed": 0,
+      "sensor_seed": 1454127163,
+      "launch_position": [
+        0.5,
+        0.0,
+        1.1
+      ],
+      "launch_velocity": [
+        6.375748749,
+        1.0,
+        7.0
+      ],
+      "drag_k": 0.015,
+      "observation_profile": {
+        "name": "clean",
+        "noise_std": 0.02,
+        "delay_s": 0.0,
+        "dropout_prob": 0.0
+      },
+      "max_duration": 4.0
+    },
+    {
+      "schema_version": 1,
+      "scenario_id": "smoke-between_tick_catch",
+      "split": "smoke",
+      "condition": "clean",
+      "pitch_id": "smoke-between_tick_catch",
+      "pitch_seed": 0,
+      "sensor_seed": 2749604155,
+      "launch_position": [
+        0.5,
+        0.0,
+        1.1
+      ],
+      "launch_velocity": [
+        6.752222905,
+        0.0,
+        7.01
+      ],
+      "drag_k": 0.015,
+      "observation_profile": {
+        "name": "clean",
+        "noise_std": 0.02,
+        "delay_s": 0.0,
+        "dropout_prob": 0.0
+      },
+      "max_duration": 4.0
+    },
+    {
+      "schema_version": 1,
+      "scenario_id": "smoke-ascending_crossing_ignored",
+      "split": "smoke",
+      "condition": "clean",
+      "pitch_id": "smoke-ascending_crossing_ignored",
+      "pitch_seed": 0,
+      "sensor_seed": 3056722145,
+      "launch_position": [
+        0.5,
+        0.0,
+        1.1
+      ],
+      "launch_velocity": [
+        11.0,
+        0.0,
+        8.0
+      ],
+      "drag_k": 0.015,
+      "observation_profile": {
+        "name": "clean",
+        "noise_std": 0.02,
+        "delay_s": 0.0,
+        "dropout_prob": 0.0
+      },
+      "max_duration": 4.0
+    },
+    {
+      "schema_version": 1,
+      "scenario_id": "smoke-low_lob_floor",
+      "split": "smoke",
+      "condition": "clean",
+      "pitch_id": "smoke-low_lob_floor",
+      "pitch_seed": 0,
+      "sensor_seed": 3734005922,
+      "launch_position": [
+        0.5,
+        0.0,
+        1.1
+      ],
+      "launch_velocity": [
+        3.0,
+        0.0,
+        2.0
+      ],
+      "drag_k": 0.015,
+      "observation_profile": {
+        "name": "clean",
+        "noise_std": 0.02,
+        "delay_s": 0.0,
+        "dropout_prob": 0.0
+      },
+      "max_duration": 4.0
+    }
+  ]
+}
