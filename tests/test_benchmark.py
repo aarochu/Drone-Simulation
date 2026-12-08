@@ -178,3 +178,25 @@ def test_unresolved_infra_lowers_coverage(tmp_path):
     assert rep["coverage"]["ballistic"]["fraction"] == pytest.approx(0.8)
     assert not rep["complete"]
     assert np.isclose(rep["catch_rate"]["ballistic"]["all"]["n"], 4)
+
+
+def test_watch_case_selection():
+    from ballcatch.eval.watch import CONTROLLER_CHOICES, pick_cases
+
+    assert [s.scenario_id for s in pick_cases("final", ["final-p0025-delay"], None, None)] == [
+        "final-p0025-delay"
+    ]
+    drag = pick_cases("dev", None, "shifted_drag", 3)
+    assert len(drag) == 3 and all(s.condition == "shifted_drag" for s in drag)
+    with pytest.raises(SystemExit, match="unknown case"):
+        pick_cases("final", ["nope"], None, None)
+    assert "ppo-forecast-s19" in CONTROLLER_CHOICES and "ballistic" in CONTROLLER_CHOICES
+
+
+def test_px4_backend_rejects_bad_speed():
+    from ballcatch.backends.px4 import PX4Backend
+
+    with pytest.raises(ValueError):
+        PX4Backend(speed=2.0)
+    b = PX4Backend(gui=True, speed=0.5)
+    assert b.live_view and b._watch_s == pytest.approx(40.0)

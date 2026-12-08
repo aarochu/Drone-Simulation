@@ -37,6 +37,17 @@
         </visual>
       </link>
     </model>
+    <!-- Visual-only court floor (no collision; the ground plane above carries physics). -->
+    <model name="court_floor">
+      <static>true</static>
+      <pose>6 0 0.001 0 0 0</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry><box><size>12 8 0.001</size></box></geometry>
+          <material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.78 0.57 0.36 1</diffuse><specular>0.25 0.2 0.15 1</specular></material>
+        </visual>
+      </link>
+    </model>
     <model name="line_west">
       <static>true</static>
       <pose>0.0 0 0.002 0 0 0</pose>
@@ -95,8 +106,22 @@
         <gravity>false</gravity>
         <inertial><mass>0.01</mass></inertial>
         <visual name="visual">
-          <geometry><sphere><radius>0.1</radius></sphere></geometry>
+          <geometry><sphere><radius>0.08</radius></sphere></geometry>
           <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <!-- Kinematic net visual for watch mode: radius 0.45 m, 0.2 m above the vehicle center.
+         Its pose follows the aircraft only when a viewer is attached; display only. -->
+    <model name="net">
+      <pose>8 0 0.3 0 0 0</pose>
+      <link name="link">
+        <gravity>false</gravity>
+        <inertial><mass>0.01</mass></inertial>
+        <visual name="hoop">
+          <geometry><cylinder><radius>0.45</radius><length>0.012</length></cylinder></geometry>
+          <material><ambient>0.1 0.8 0.3 1</ambient><diffuse>0.1 0.8 0.3 1</diffuse></material>
+          <transparency>0.55</transparency>
         </visual>
       </link>
     </model>

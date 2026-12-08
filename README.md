@@ -86,3 +86,21 @@ example replays (`viewer/replays/replays.js`), or any exported replay JSON throu
 picker. It has a realistic 3D view (three.js r159, vendored under `viewer/vendor/` with its MIT license): an indoor wooden court, a modeled X500 with spinning props and a hanging net, the launcher and the foam ball, with soft shadows, orbit and follow-drone cameras, and body tilt derived from the logged aircraft acceleration. It falls back to a plain canvas drawing without WebGL. Top and side views,  timeline scrubbing, ball truth, delivered and dropped observations, the
 forecast trajectory at each decision, the net footprint and a catch/miss annotation. Deep links
 like `index.html#i=1&t=1.2&cam=follow` open replay 1 paused at 1.2 s with the camera on the drone.
+
+## Watching episodes live in Gazebo
+
+```bash
+uv run ballcatch watch                                   # smoke suite, ballistic, Gazebo window
+uv run ballcatch watch --suite final --controller ppo-forecast-s3 \
+    --cases final-p0025-delay final-p0001-delay --speed 0.5     # the two example replays
+uv run ballcatch watch --suite dev --condition dropout --limit 5 --controller ppo-plain-s7
+uv run ballcatch watch --loop --pause 1                  # repeat until Ctrl-C
+make watch
+```
+
+`watch` flies episodes through PX4 SITL with a Gazebo GUI client attached
+(`sim/worlds/gui.config` frames the court). The ball and a translucent net disc follow the
+simulation every tick. `--speed` slows Gazebo's real-time factor (0.05 to 1.0); PX4 runs in
+lockstep, so the flight is unchanged. Outcomes are printed and nothing is added to any
+benchmark. SITL is not bit-for-bit repeatable, so a watched episode can land a few millimeters
+from its benchmark result. Use `--headless` to run without the window.

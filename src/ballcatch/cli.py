@@ -219,6 +219,25 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--report-only", action="store_true")
     p.add_argument("--replays", type=Path, default=None, help="also copy replays here")
 
+    p = sub.add_parser("watch", help="Fly chosen episodes in PX4 SITL with the Gazebo window open")
+    p.add_argument("--suite", choices=["smoke", "dev", "final"], default="smoke")
+    p.add_argument(
+        "--controller",
+        default="ballistic",
+        help="ballistic, ppo-plain-s3/s7/s19 or ppo-forecast-s3/s7/s19",
+    )
+    p.add_argument("--cases", nargs="+", default=None, help="scenario ids, e.g. final-p0025-delay")
+    p.add_argument(
+        "--condition",
+        default=None,
+        choices=["clean", "delay", "dropout", "shifted_drag", "combined"],
+    )
+    p.add_argument("--limit", type=int, default=None, help="first N selected cases")
+    p.add_argument("--speed", type=float, default=1.0, help="real-time factor, 0.05-1.0")
+    p.add_argument("--pause", type=float, default=2.0, help="seconds between episodes")
+    p.add_argument("--loop", action="store_true", help="repeat until Ctrl-C")
+    p.add_argument("--headless", action="store_true", help="no Gazebo window")
+
     p = sub.add_parser("export-replays", help="Export example replays from a benchmark run")
     p.add_argument("run_dir", type=Path)
     p.add_argument("--to", type=Path, default=Path("viewer/replays"))
@@ -228,6 +247,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=Path("checkpoints/forecast"))
 
     args = parser.parse_args(argv)
+    if args.command == "watch":
+        from ballcatch.eval.watch import watch
+
+        return watch(
+            args.suite,
+            args.controller,
+            args.cases,
+            args.condition,
+            args.limit,
+            args.speed,
+            args.pause,
+            gui=not args.headless,
+            loop=args.loop,
+        )
     if args.command == "benchmark":
         return run_benchmark(args)
     if args.command == "export-replays":

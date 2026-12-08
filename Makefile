@@ -1,4 +1,4 @@
-.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest adapter evaluate-smoke-px4 benchmark-final viewer
+.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest adapter evaluate-smoke-px4 benchmark-final viewer watch
 
 UV ?= $(shell command -v uv || echo $(HOME)/.local/bin/uv)
 
@@ -39,3 +39,6 @@ benchmark-final: adapter  ## Ticket 6: all controllers on the final suite in SIT
 
 viewer:            ## open the offline replay viewer
 	xdg-open viewer/index.html
+
+watch: adapter     ## fly the example catch in SITL with the Gazebo window, half speed
+	$(UV) run ballcatch watch --suite final --controller ppo-forecast-s3 --cases final-p0025-delay final-p0001-delay --speed 0.5

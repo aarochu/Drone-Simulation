@@ -67,6 +67,8 @@ class EpisodeStepper:
         self.last_inference_ms: float | None = None
         self._net_offset = np.array([0.0, 0.0, court.net_offset])
         self._show_ball = getattr(backend, "show_ball", None)
+        # Watch mode: update ball and net visuals every 100 Hz tick (display only).
+        self._live = bool(getattr(backend, "live_view", False))
 
     # ---------------------------------------------------------------- lifecycle
 
@@ -129,6 +131,9 @@ class EpisodeStepper:
             self.backend.advance_to(tick_to_time(tick))
             self.ball.step()
             cur = self._truth_sample()
+            if self._live:
+                self.backend.show_ball(self.ball.position)
+                self.backend.show_net(cur.net_center)
             traveled += float(np.linalg.norm(cur.net_center[:2] - self._prev.net_center[:2]))
             event = self.scorer.update(self._prev, cur)
             self.history.extend(self.queue.on_tick(tick, self.ball.position))

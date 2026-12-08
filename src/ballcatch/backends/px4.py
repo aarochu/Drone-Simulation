@@ -60,6 +60,8 @@ class PX4Backend:
         px4_home: str | Path | None = None,
         log_dir: Path | None = None,
         court: Court = COURT,
+        gui: bool = False,
+        speed: float = 1.0,
     ):
         self.px4_dir = Path(px4_home or os.environ.get("PX4_HOME", Path.home() / "px4"))
         self.px4_dir = self.px4_dir / "PX4-Autopilot"
@@ -68,6 +70,14 @@ class PX4Backend:
         self.log_dir = Path(log_dir or REPO / "runs" / f"sitl-{stamp}")
         self.started = False
         self.startup_report: dict = {}
+        # Watch mode: a Gazebo GUI client, per-tick ball/net visuals and an optional slower
+        # real-time factor. Wall-clock watchdogs scale with 1/speed; sim-time checks do not.
+        self.gui = gui
+        self.speed = float(speed)
+        if not 0.05 <= self.speed <= 1.0:
+            raise ValueError("speed must be in [0.05, 1.0]")
+        self.live_view = gui
+        self._watch_s = EPISODE_WATCH_S / self.speed
 
         self._procs: list[subprocess.Popen] = []
         self._cv = threading.Condition()
@@ -107,6 +117,8 @@ class PX4Backend:
             raise
         except Exception as exc:  # noqa: BLE001 - every startup failure is infrastructure
             raise InfrastructureError("startup_failed", repr(exc)) from exc
+        if self.speed != 1.0:
+            self._set_real_time_factor(self.speed)
         self.started = True
         (self.log_dir / "startup_report.json").write_text(
             json.dumps(self.startup_report, indent=2) + "\n"
@@ -136,6 +148,9 @@ class PX4Backend:
         }
         world = REPO / "sim" / "worlds" / f"{WORLD}.sdf"
         self._spawn("gz", ["gz", "sim", "-r", "-s", "--headless-rendering", str(world)], env)
+        if self.gui:
+            gui_config = REPO / "sim" / "worlds" / "gui.config"
+            self._spawn("gz-gui", ["gz", "sim", "-g", "--gui-config", str(gui_config)], env)
 
         sock_path = self.log_dir / "gz.sock"
         self._spawn(
@@ -251,12 +266,40 @@ class PX4Backend:
                     self._clock_t = max(self._clock_t, msg["t"])
                     self._cv.notify_all()
 
+    def _set_real_time_factor(self, factor: float) -> None:
+        req = f"real_time_factor: {factor} max_step_size: 0.004"
+        cmd = [
+            "gz",
+            "service",
+            "-s",
+            f"/world/{WORLD}/set_physics",
+            "--reqtype",
+            "gz.msgs.Physics",
+            "--reptype",
+            "gz.msgs.Boolean",
+            "--timeout",
+            "3000",
+            "--req",
+            req,
+        ]
+        env = {**os.environ, "GZ_IP": "127.0.0.1"}
+        out = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=10)
+        if "true" not in out.stdout:
+            raise InfrastructureError("set_physics_failed", out.stdout + out.stderr)
+
     def show_ball(self, position) -> None:
         """Move the Gazebo ball visual (display only; scoring uses the Python integrator)."""
+        self._set_visual("ball", position)
+
+    def show_net(self, position) -> None:
+        """Move the Gazebo net visual to the net center (display only)."""
+        self._set_visual("net", position)
+
+    def _set_visual(self, name: str, position) -> None:
         if self._sock is None:
             return
         p = [round(float(x), 4) for x in position]
-        line = json.dumps({"type": "set_pose", "name": "ball", "p": p}) + "\n"
+        line = json.dumps({"type": "set_pose", "name": name, "p": p}) + "\n"
         with self._sock_lock:
             try:
                 self._sock.sendall(line.encode())
@@ -530,7 +573,7 @@ class PX4Backend:
     def start_episode(self, scenario: Scenario) -> None:
         self._ensure_started()
         self._episode_wall_start = time.monotonic()
-        self._run(self._fly_to_spawn_async(timeout=EPISODE_WATCH_S), timeout=EPISODE_WATCH_S + 5)
+        self._run(self._fly_to_spawn_async(timeout=self._watch_s), timeout=self._watch_s + 5)
         self.show_ball(scenario.launch_position)
         self._t0, _ = self._latest_truth()
 
@@ -540,7 +583,7 @@ class PX4Backend:
             while not self._truth_t or self._truth_t[-1] < target - 1e-9:
                 if self._clock_t >= target + TRUTH_GAP_S:
                     raise InfrastructureError("truth_gap", f"no pose for t={t:.3f}")
-                if time.monotonic() - self._episode_wall_start > EPISODE_WATCH_S:
+                if time.monotonic() - self._episode_wall_start > self._watch_s:
                     raise InfrastructureError("episode_watchdog")
                 if not self._cv.wait(timeout=1.0):
                     raise InfrastructureError("truth_stalled", f"t={t:.3f}")
