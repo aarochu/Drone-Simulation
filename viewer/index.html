@@ -42,6 +42,7 @@
   .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; color: #fff; }
   .legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
   .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  #view3d { touch-action: none; }
   .empty { padding: 40px; text-align: center; color: var(--muted); }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
 </style>
@@ -54,6 +55,7 @@
 </header>
 <main id="app">
   <div class="views">
+    <figure><figcaption>3D view: drag to orbit, scroll to zoom, double-click to reset</figcaption><canvas id="view3d" style="cursor:grab"></canvas></figure>
     <figure><figcaption>Top view (east → right, north ↑), court 12 × 8 m</figcaption><canvas id="top"></canvas></figure>
     <figure><figcaption>Side view (east → right, up ↑)</figcaption><canvas id="side"></canvas></figure>
     <div class="timeline">
@@ -158,6 +160,8 @@ function draw() {
   dot(side, fr.aircraft[0], fr.aircraft[2], 4, color.est);
   dot(side, ball[0], ball[2], 5, color.ball);
 
+  draw3d(ball, fr, net, trail, obs, fcPts, ended, color);
+
   if (ended) {
     const label = R.event.outcome === "catch" ? "CATCH" : "MISS";
     for (const v of [top, side]) {
@@ -168,6 +172,130 @@ function draw() {
   $("clock").textContent = t.toFixed(2) + " s";
   info(fr, obs, ended);
 }
+
+// ---------------------------------------------------------------- 3D view (no libraries)
+const cam = { yaw: -1.95, pitch: 0.32, dist: 9, target: [6.2, 0, 1.6] };
+const CAM0 = { ...cam };
+
+function setup3d(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = Math.round(w * 0.55);
+  canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.height = h + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  // camera position on a sphere around the target (ENU, z up)
+  const eye = [cam.target[0] + cam.dist * cp * cy, cam.target[1] + cam.dist * cp * sy, cam.target[2] + cam.dist * sp];
+  const fwd = [-cp * cy, -cp * sy, -sp];                     // toward the target
+  const right = [-sy, cy, 0];                                 // fwd x up
+  const up = [right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]];
+  const f = 0.9 * w;
+  const P = (p) => {
+    const d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+    const z = d[0] * fwd[0] + d[1] * fwd[1] + d[2] * fwd[2];
+    if (z < 0.1) return null;
+    const x = d[0] * right[0] + d[1] * right[1] + d[2] * right[2];
+    const y = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+    return [w / 2 + (f * x) / z, h / 2 - (f * y) / z, z];
+  };
+  return { ctx, w, h, P, f };
+}
+
+function line3(v, pts, color, width, dash, alpha) {
+  const c = v.ctx; c.beginPath(); c.setLineDash(dash || []); c.globalAlpha = alpha ?? 1;
+  let pen = false;
+  for (const p of pts) { const q = v.P(p); if (!q) { pen = false; continue; } pen ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); pen = true; }
+  c.strokeStyle = color; c.lineWidth = width; c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+}
+
+function ball3(v, p, rWorld, color, hollow, alpha) {
+  const q = v.P(p); if (!q) return;
+  const r = Math.max(1.5, (v.f * rWorld) / q[2]);
+  const c = v.ctx; c.globalAlpha = alpha ?? 1; c.beginPath(); c.arc(q[0], q[1], r, 0, 2 * Math.PI);
+  if (hollow) { c.strokeStyle = color; c.lineWidth = 1.2; c.stroke(); } else { c.fillStyle = color; c.fill(); }
+  c.globalAlpha = 1;
+}
+
+function ring(cx, cy, z, r, n = 32) {
+  const out = [];
+  for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI; out.push([cx + r * Math.cos(a), cy + r * Math.sin(a), z]); }
+  return out;
+}
+
+function fillPoly3(v, pts, color, alpha) {
+  const q = pts.map(v.P); if (q.some((x) => !x)) return;
+  const c = v.ctx; c.globalAlpha = alpha; c.beginPath();
+  q.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath();
+  c.fillStyle = color; c.fill(); c.globalAlpha = 1;
+}
+
+function drone3(v, pos, cmd, color) {
+  // Upstream X500: ~0.5 m motor-to-motor diagonal, four arms in an X, rotors ~0.13 m radius.
+  // Pitch/roll are drawn from the commanded velocity for a sense of motion (no attitude is logged).
+  const tiltE = Math.max(-0.35, Math.min(0.35, (cmd ? cmd[0] : 0) * 0.08));
+  const tiltN = Math.max(-0.35, Math.min(0.35, (cmd ? cmd[1] : 0) * 0.08));
+  const body = (dx, dy, dz) => [pos[0] + dx, pos[1] + dy, pos[2] + dz - dx * tiltE - dy * tiltN];
+  const arm = 0.25, rotor = 0.13;
+  const motors = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [a * arm * Math.SQRT1_2, b * arm * Math.SQRT1_2]);
+  // shadow on the floor
+  fillPoly3(v, ring(pos[0], pos[1], 0.001, 0.32, 20), color.ink, 0.12);
+  // landing legs
+  for (const [a, b] of [[0.1, 0.12], [-0.1, 0.12], [-0.1, -0.12], [0.1, -0.12]]) line3(v, [body(a, b, -0.03), body(a * 1.2, b * 1.2, -0.2)], color.muted, 1.5);
+  for (const [mx, my] of motors) line3(v, [body(0, 0, 0), body(mx, my, 0.02)], color.ink, 3);
+  fillPoly3(v, [body(0.08, 0.06, 0.03), body(-0.08, 0.06, 0.03), body(-0.08, -0.06, 0.03), body(0.08, -0.06, 0.03)], color.ink, 0.9);
+  const spin = performance.now() / 40;
+  motors.forEach(([mx, my], k) => {
+    const disc = [];
+    for (let i = 0; i <= 20; i++) { const a = (i / 20) * 2 * Math.PI; disc.push(body(mx + rotor * Math.cos(a), my + rotor * Math.sin(a), 0.05)); }
+    fillPoly3(v, disc, color.muted, 0.18);
+    line3(v, disc, color.muted, 1, null, 0.7);
+    const a = spin * (k % 2 ? 1 : -1);
+    line3(v, [body(mx + rotor * Math.cos(a), my + rotor * Math.sin(a), 0.05), body(mx - rotor * Math.cos(a), my - rotor * Math.sin(a), 0.05)], color.ink, 1.5);
+  });
+}
+
+function draw3d(ball, fr, net, trail, obs, fcPts, ended, color) {
+  const v = setup3d($("view3d")), C = R.court, c = v.ctx;
+  c.fillStyle = color.court; c.fillRect(0, 0, v.w, v.h);
+  // floor grid and court boundary
+  for (let e = C.east[0]; e <= C.east[1] + 1e-9; e += 1) line3(v, [[e, C.north[0], 0], [e, C.north[1], 0]], color.line, 1);
+  for (let n = C.north[0]; n <= C.north[1] + 1e-9; n += 1) line3(v, [[C.east[0], n, 0], [C.east[1], n, 0]], color.line, 1);
+  line3(v, [[C.east[0], C.north[0], 0], [C.east[1], C.north[0], 0], [C.east[1], C.north[1], 0], [C.east[0], C.north[1], 0], [C.east[0], C.north[0], 0]], color.muted, 2);
+  // launcher post
+  const L = R.scenario.launch_position;
+  line3(v, [[L[0], L[1], 0], L], color.muted, 3);
+  // full flight path (faint) and flown trail
+  line3(v, R.ball_truth.map((p) => p.slice(1)), color.ball, 1, [3, 4], 0.35);
+  line3(v, trail, color.ball, 2.5);
+  for (const o of obs) ball3(v, o.position, 0.035, o.available ? color.obs : color.drop, !o.available);
+  if (fcPts.length) { line3(v, [ball, ...fcPts], color.fc, 2, [6, 4]); fcPts.forEach((p) => ball3(v, p, 0.04, color.fc)); }
+  // ball shadow and drop line
+  line3(v, [[ball[0], ball[1], 0], ball], color.ball, 1, [2, 3], 0.5);
+  fillPoly3(v, ring(ball[0], ball[1], 0.001, 0.06, 12), color.ink, 0.2);
+  // aircraft and net (net center 0.2 m above the vehicle center)
+  const cmd = fr.decision ? fr.decision.command : null;
+  drone3(v, fr.aircraft, cmd, color);
+  const netRing = ring(net[0], net[1], net[2], C.net_radius, 40);
+  fillPoly3(v, netRing, color.net, 0.18);
+  line3(v, netRing, color.net, 2.5);
+  for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + Math.PI / 4; line3(v, [[fr.aircraft[0], fr.aircraft[1], fr.aircraft[2] + 0.05], [net[0] + C.net_radius * Math.cos(a), net[1] + C.net_radius * Math.sin(a), net[2]]], color.net, 1, null, 0.6); }
+  ball3(v, ball, 0.06, color.ball);
+  if (ended) { c.font = "600 18px system-ui"; c.fillStyle = color.hit; c.fillText((R.event.outcome === "catch" ? "CATCH" : "MISS") + " · " + R.event.reason.replace(/_/g, " "), 12, 26); }
+}
+
+(function orbitControls() {
+  const el = $("view3d"); let drag = null;
+  el.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); el.style.cursor = "grabbing"; });
+  el.addEventListener("pointerup", () => { drag = null; el.style.cursor = "grab"; });
+  el.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    cam.yaw -= (e.clientX - drag[0]) * 0.008;
+    cam.pitch = Math.max(0.05, Math.min(1.5, cam.pitch + (e.clientY - drag[1]) * 0.006));
+    drag = [e.clientX, e.clientY]; draw();
+  });
+  el.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.max(3, Math.min(40, cam.dist * Math.exp(e.deltaY * 0.001))); draw(); }, { passive: false });
+  el.addEventListener("dblclick", () => { Object.assign(cam, CAM0); draw(); });
+})();
 
 function info(fr, obs, ended) {
   const s = R.scenario, e = R.event, cmd = fr.decision ? fr.decision.command : null;
@@ -205,6 +333,7 @@ function refreshPicker(select) {
 }
 
 function tick(now) {
+  if (R && !playing) draw();  // keeps rotors spinning while paused
   if (playing && R) {
     if (last != null) t = Math.min(endTime(), t + ((now - last) / 1000) * parseFloat($("speed").value));
     if (t >= endTime()) { playing = false; $("play").textContent = "Play"; }

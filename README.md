@@ -83,6 +83,6 @@ infrastructure failures and learned-vs-ballistic forecast accuracy.
 
 `viewer/index.html` is a static page that works offline straight from disk. It loads the bundled
 example replays (`viewer/replays/replays.js`), or any exported replay JSON through its file
-picker. It provides timeline scrubbing, ball truth, delivered and dropped observations, the
+picker. It has an orbitable 3D view of the X500 and its net, plus top and side views, timeline scrubbing, ball truth, delivered and dropped observations, the
 forecast trajectory at each decision, the net footprint and a catch/miss annotation. Deep links
 like `index.html#i=1&t=1.2` open replay 1 paused at 1.2 s.
