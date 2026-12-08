@@ -14,3 +14,19 @@ uv run pytest                # unit tests
 uv run ruff check .          # lint
 uv run ballcatch world-smoke # regenerate and check the seeded smoke fixtures
 ```
+
+## PX4 SITL setup (Ubuntu 26.04)
+
+PX4's own setup script targets 22.04/24.04 with Gazebo Harmonic, which has no 26.04 packages.
+This project pins **PX4 v1.18.0 + Gazebo Jetty**, both versions recorded in
+[`sim/sim_manifest.json`](sim/sim_manifest.json).
+
+```bash
+make sim-deps      # sudo: apt packages incl. gz-jetty and OpenCV (~1.2 GB)
+make px4-setup     # clone PX4 v1.18.0 to ~/px4, Python venv, build SITL (~3 GB)
+make sitl-smoke    # headless X500: arm, takeoff, hold 1.6 m, fly east, north, land
+make sim-manifest  # re-record versions after any flight-stack change
+```
+
+Override the checkout location with `PX4_HOME`. Smoke logs go to `runs/sitl-smoke-*/`; the
+reference passing run is in [`fixtures/sitl_smoke/`](fixtures/sitl_smoke/).

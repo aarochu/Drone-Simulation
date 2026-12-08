@@ -1,0 +1,3 @@
+2026-12-08T17:25:36Z install_system_deps: 1185 MB used, 61 GB free
+2026-12-08T17:25:42Z install_system_deps: 0 MB used, 61 GB free
+2026-12-08T17:28:00Z setup_px4 (v1.18.0): 637 MB used, 60 GB free; checkout+build 2.4G, venv 323M

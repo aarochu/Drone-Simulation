@@ -25,6 +25,9 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+sim = [
+    { name = "mavsdk" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -37,6 +40,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
 ]
+sim = [{ name = "mavsdk", specifier = ">=4.4.0" }]
 
 [[package]]
 name = "colorama"
@@ -54,6 +58,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/01/e1/2069291243c926a2ff1cd706c7f3eeb9b62144bf60f77c9fb9ff2fb26bd3/iniconfig-2.3.1.tar.gz", hash = "sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960", size = 21209, upload-time = "2026-10-06T22:48:38.076Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl", hash = "sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7", size = 7552, upload-time = "2026-10-06T22:48:36.959Z" },
+]
+
+[[package]]
+name = "mavsdk"
+version = "4.4.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c3/3c/d2264bfc42fefd89f55e640fcec013ac250b1ee2ffae2f24f9884103a17b/mavsdk-4.4.0-cp38-abi3-macosx_15_0_arm64.whl", hash = "sha256:b7e1a8c320cf31d127c2d2952a46ee4d8bf66f5fc2034580f613da8e45dc707b", size = 5724844, upload-time = "2026-12-07T21:57:42.05Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/7c/87f935df3e4e080a89ed7cb7c3da7cc3685c58d0b0e7f356f897752e3a21/mavsdk-4.4.0-cp38-abi3-macosx_15_0_x86_64.whl", hash = "sha256:72ba5a85e00401f7f81a14d5f8eab21490d536ea7bdb8df3a98f96b2c871dd19", size = 5499466, upload-time = "2026-12-07T21:57:44.181Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/16/f0c689bbb526def5a59fa3cf1a0dd0121b21f38171e97f489a9043533b75/mavsdk-4.4.0-cp38-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:e3fdc40e3bfa0c05c7de793a5c7ca640124eac06d5985e086961b15db1019abb", size = 6597075, upload-time = "2026-12-07T21:57:45.858Z" },
+    { url = "https://files.pythonhosted.org/packages/df/b9/af263cde8d85d23c64a0a8cb41540b9abf0a77c226a146ceb51d93f98bd8/mavsdk-4.4.0-cp38-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:558131afa44026bcd39760a45649444a8bdc9725a93c2db0fbe1aaf35733bbf2", size = 6634372, upload-time = "2026-12-07T21:57:47.791Z" },
+    { url = "https://files.pythonhosted.org/packages/31/6b/8f537d9f486bb0855b513615c81df45e487c8f705e8be758a4aa4122cbae/mavsdk-4.4.0-cp38-abi3-win32.whl", hash = "sha256:2079122cf72ab22d1fa05999d6dd15d6acc4f279d61c19613ba6c98f85038cf1", size = 5923111, upload-time = "2026-12-07T21:57:52.457Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/20/605e5a4cee4e8f10a53813ad15d60ff6fa0f5e4b96df5865df88ae10dd2f/mavsdk-4.4.0-cp38-abi3-win_amd64.whl", hash = "sha256:224a71c7d9fb19fb5a580838ff9fcba45827015a09035308037c465af73ab9de", size = 6816493, upload-time = "2026-12-07T21:57:54.527Z" },
+    { url = "https://files.pythonhosted.org/packages/b0/26/1b023986fbfee2a058cca83f82164632207cdb7b9844eadba3b6dbb5aaa6/mavsdk-4.4.0-cp38-abi3-win_arm64.whl", hash = "sha256:648d3820e933fd38da9f2b2716bddad8c8a11433e7cd38c199557d2a60f4c1e2", size = 6948632, upload-time = "2026-12-07T21:57:56.59Z" },
 ]
 
 [[package]]

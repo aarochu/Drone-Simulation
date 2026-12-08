@@ -1,0 +1,27 @@
+{
+  "altitude_hold": {
+    "max_abs_error_m": 0.036501502990722745,
+    "rms_error_m": 0.014911090393954909,
+    "ok": true
+  },
+  "east_leg": {
+    "displacement_m": 3.092590756714344,
+    "cross_track_m": -0.04388468386605382,
+    "ok": true
+  },
+  "stop_after_east": {
+    "max_speed_last_0p5s_m_s": 0.032025616434119136,
+    "ok": true
+  },
+  "north_leg": {
+    "displacement_m": 3.0706368647515774,
+    "cross_track_m": -0.04018449783325195,
+    "ok": true
+  },
+  "stop_after_north": {
+    "max_speed_last_0p5s_m_s": 0.009673459336132758,
+    "ok": true
+  },
+  "velocity_tracking_rms_m_s": 0.36948138144839504,
+  "passed": true
+}

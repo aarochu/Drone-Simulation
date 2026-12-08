@@ -1,0 +1,28 @@
+.PHONY: check test lint world-smoke sim-deps px4-setup sitl-smoke sim-manifest
+
+UV ?= $(shell command -v uv || echo $(HOME)/.local/bin/uv)
+
+check: lint test world-smoke
+
+test:
+	$(UV) run pytest -q
+
+lint:
+	$(UV) run ruff check .
+	$(UV) run ruff format --check .
+
+world-smoke:
+	$(UV) run ballcatch world-smoke
+
+# --- PX4 SITL (Ticket 2) ---
+sim-deps:          ## system packages incl. Gazebo Jetty (sudo)
+	bash sim/bootstrap/install_system_deps.sh
+
+px4-setup:         ## clone pinned PX4, venv, build SITL (no sudo)
+	bash sim/bootstrap/setup_px4.sh
+
+sitl-smoke:        ## headless X500 arm/takeoff/hold/east/north/land with logs
+	bash sim/smoke/run_sitl_smoke.sh
+
+sim-manifest:      ## record PX4 SHA, Gazebo/toolchain versions to sim/sim_manifest.json
+	$(UV) run --group sim python sim/bootstrap/write_manifest.py

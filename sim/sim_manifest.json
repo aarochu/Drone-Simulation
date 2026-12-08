@@ -1,0 +1,35 @@
+{
+  "recorded_at": "2026-12-08T17:29:14Z",
+  "px4": {
+    "tag": "v1.18.0",
+    "sha": "935addf1d6bec6e955b155494a52e7eb4b750eb3",
+    "gz_models_submodule_sha": "bb0b9cf974acf4f1bcb5f5fcf80b88841562dea9",
+    "airframe": "gz_x500 (SYS_AUTOSTART 4001), upstream, unmodified"
+  },
+  "gazebo": {
+    "gz_sim_version": "10.7.0"
+  },
+  "apt_packages": {
+    "gz-jetty": "1.0.0-2~resolute",
+    "gz-tools2": "2.0.4-1~resolute",
+    "libgz-sim10-dev": "10.7.0-1~resolute",
+    "libgz-transport15-dev": "15.2.1-1~resolute",
+    "libgz-msgs12-dev": "12.1.0-1~resolute",
+    "libopencv-dev": "4.10.0+dfsg-7ubuntu5",
+    "cmake": "4.2.3-2ubuntu2",
+    "ninja-build": "1.13.2-1",
+    "gcc": "4:15.2.0-5ubuntu1",
+    "g++": "4:15.2.0-5ubuntu1"
+  },
+  "os": {
+    "PRETTY_NAME": "Ubuntu 26.04.1 LTS",
+    "VERSION_ID": "26.04",
+    "VERSION_CODENAME": "resolute",
+    "kernel": "7.0.0-38-generic",
+    "arch": "x86_64"
+  },
+  "python": {
+    "version": "3.12.16",
+    "mavsdk": "4.4.0"
+  }
+}
