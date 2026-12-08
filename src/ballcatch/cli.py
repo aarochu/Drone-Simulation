@@ -79,7 +79,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=DEFAULT_SMOKE_DIR)
     p.add_argument("--seed", type=int, default=SMOKE_SEED)
 
+    p = sub.add_parser("evaluate", help="Run a controller over a scenario suite")
+    p.add_argument("--suite", choices=["smoke", "dev", "final"], default="smoke")
+    p.add_argument("--backend", choices=["lightweight", "px4"], default="lightweight")
+    p.add_argument("--controller", choices=["ballistic", "stationary"], default="ballistic")
+    p.add_argument("--out", type=Path, default=Path("runs"))
+    p.add_argument("--limit", type=int, default=None, help="only the first N scenarios")
+
     args = parser.parse_args(argv)
     if args.command == "world-smoke":
         return world_smoke(args.out, args.seed)
+    if args.command == "evaluate":
+        from ballcatch.eval.evaluate import evaluate
+
+        evaluate(args.suite, args.backend, args.controller, args.out, args.limit)
+        return 0
     return 2
